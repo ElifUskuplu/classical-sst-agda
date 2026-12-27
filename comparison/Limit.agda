@@ -25,7 +25,7 @@ module FromFinite (i : Level) {j ℓ : Level} (𝒩 : NameClass i j ℓ)
   open Target.Target i 𝒩 ext supplies using (Comparison)
   open Over cof
 
-  -- The same type as SST in Main.
+  -- The limit of the tower over the inner numbers.
   Inner : Set (lsuc i)
   Inner = InnerLimit ext drop
 
