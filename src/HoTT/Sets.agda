@@ -35,14 +35,14 @@ module Closure where
     set s p q = inv (β p) ∙ ap lift (s (ap f p) (ap f q)) ∙ β q
 
   private
-    module _ {A : Set i} (P : A → Set i) (fibres : (x : A) → IsSet (P x)) where
+    module _ {A : Set i} (P : A → Set j) (fibres : (x : A) → IsSet (P x)) where
       open Detect P
       compare : {x y : A} {u : P x} {v : P y} (p q : x ≡ y)
                 (r : tr P p u ≡ v) (s : tr P q u ≡ v) →
                 p ≡ q → pack p r ≡ pack q s
       compare {y = y} p ._ r s refl = ap (pack p) (fibres y r s)
 
-  setΣ : {A : Set i} (P : A → Set i) →
+  setΣ : {A : Set i} (P : A → Set j) →
          IsSet A → ((x : A) → IsSet (P x)) → IsSet (Σ A P)
   setΣ P base fibres p q = inv (section p) ∙
     compare P fibres (ap fst p) (ap fst q) (unpack p) (unpack q) (base _ _) ∙ section q
@@ -51,3 +51,9 @@ module Closure where
   setΠ : {I : Set j} (ext : FunExt j i) (D : I → Set i) →
          ((t : I) → IsSet (D t)) → IsSet ((t : I) → D t)
   setΠ ext D sets p q = Sections.reflect ext p q (λ t → sets t (happly p t) (happly q t))
+
+record One (i : Level) : Set i where
+  constructor ⋆
+
+one-set : IsSet (One i)
+one-set = Closure.prop-set (λ x y → refl)

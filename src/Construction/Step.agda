@@ -7,27 +7,28 @@ open import HoTT.Paths hiding (lift; cancel)
 open import Agda.Builtin.Nat using (Nat; zero; suc)
 open import HoTT.Sets using (IsSet; module Closure)
 open import Faces.Columns using (Tag; _∘_)
-open import Construction.Move using (module At)
+open import Construction.Move using (module Rows; module At)
 open import HoTT.Equivalence using (Iso; iso; alongΣ; Fibre; alongΠ) renaming (_then_ to thenIso)
 open import HoTT.Fibres using (slots; module Total)
 open import Construction.Update using (module Update)
 open import Construction.Composition using (module Compose)
 
-module Step (i : Level) (σ : Nat → Nat) (b : At.Bank i σ)
-            (n : At.Raw.System i σ b) (ext : FunExt lzero i)
-            (E : At.Bank.L b zero → Set i) where
-  open At i σ
+module Step (i j : Level) (σ : Nat → Nat) (b : Rows.Bank i σ)
+            (n : At.Raw.System i j σ b) (ext : ∀ {a b} → FunExt a b)
+            (E : Rows.Bank.L b zero → Set i) where
+  open At i j σ
   open Bank b
   open Raw b
   open System n
   open Fixed n
-  module Next = At i (λ m → σ (suc m))
+  module Next = At i j (λ m → σ (suc m))
+  private p = lsuc (i ⊔ j)
 
-  Y : Θ → Set i
+  Y : Θ → Set (i ⊔ j)
   Y θ = Σ (A θ zero) λ a → E (α θ a)
 
   -- A single w is used for every slot in every row at θ.
-  module Supply (W : Θ → Set (lsuc i)) (B : (θ : Θ) → W θ → Set i)
+  module Supply (W : Θ → Set p) (B : (θ : Θ) → W θ → Set (i ⊔ j))
                 (h : (θ : Θ) (w : W θ) → B θ w → Y θ)
                 (names : (θ : Θ) (m : Nat) → IsSet (A θ m))
                 (sources : (θ : Θ) (w : W θ) → IsSet (B θ w)) where
@@ -89,16 +90,16 @@ module Step (i : Level) (σ : Nat → Nat) (b : At.Bank i σ)
         Values : L (suc m) → Set i
         Values x = (t : T) → E (F t x)
 
-        Old : L (suc m) → Set (lsuc i)
+        Old : L (suc m) → Set p
         Old = Pl (suc m)
 
-        New : L⁺ m → Set (lsuc i)
+        New : L⁺ m → Set p
         New u = Σ (Σ Θ W) λ p → Σ (For.A⁺ (fst p) (snd p) m) λ z →
                   For.α⁺ (fst p) (snd p) z ≡ u
 
         -- Only the old pin is eliminated here. The supplied w stays
         -- outside the product, even if two slots have the same target.
-        Residual Choices : (x : L (suc m)) → Values x → Old x → Set (lsuc i)
+        Residual Choices : (x : L (suc m)) → Values x → Old x → Set p
         Residual .(α θ a) y (θ , a , refl) =
           Σ (W θ) λ w → Σ ((t : T) → Fibre (AtChoice.g θ w) (f θ t a)) λ z →
             snd (For.α⁺ θ w (a , z)) ≡ y
@@ -111,7 +112,7 @@ module Step (i : Level) (σ : Nat → Nat) (b : At.Bank i σ)
         compare-slot-list .(α θ a) y (θ , a , refl) = alongΣ λ w →
           thenIso
             (slots {D = λ t → Fibre (AtChoice.g θ w) (f θ t a)}
-                   {E = λ t → E (F t (α θ a))} ext
+                   {E = λ t → E (F t (α θ a))} ext ext
                    (λ t z → tr E (ρ θ t a) (AtChoice.ε θ w (f θ t a) z)) y)
             (alongΠ ext ext λ t → AtChoice.slot θ w (f θ t a) (ρ θ t a) (y t))
 

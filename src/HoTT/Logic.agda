@@ -79,9 +79,3 @@ discrete-pair d e (a , b) (x , y) with d a x | e b y
 
 DecideSets : (i : Level) → Set (lsuc i)
 DecideSets i = (A : Set i) → IsSet A → Discrete A
-
-record One (i : Level) : Set i where
-  constructor ⋆
-
-one-set : IsSet (One i)
-one-set = Closure.prop-set (λ x y → refl)

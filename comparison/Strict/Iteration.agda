@@ -3,35 +3,34 @@
 -- At every outer height, carry a strict presentation of the entire inner state.
 module Strict.Iteration where
 
-open import Agda.Primitive using (Level; lzero; lsuc; SSet)
+open import Agda.Primitive using (Level; lsuc; _⊔_; SSet)
 open import Agda.Builtin.Nat using (Nat; zero; suc)
 open import HoTT.Paths using (_,_; _≡_; refl; _∙_; FunExt; tr; inv)
-open import Construction.Move using (module At)
-open import Construction.Fillers using (Operation; everything)
+open import Construction.Move using (module Rows; module At)
+open import Construction.Supply using (NameClass; Operation)
+open import Construction.Fillers using (everything)
 open import Construction.Iteration using (module Iterate)
 open import Strict.Placed using (Presentation; module Renew)
 open import Target using (height)
 open import 2LTT_C.Exotypes.Exo_Equality using (reflᵉ)
 open import 2LTT_C.Exotypes.Naturals using (ℕᵉ; zeroᵉ; succᵉ)
 
-module Outer (i : Level) (ext₀ : FunExt lzero lzero) (ext : FunExt lzero i)
-             (down : FunExt i lzero) (uu : FunExt i i) (vu : FunExt (lsuc i) i)
-             (uv : FunExt i (lsuc i)) (vv : FunExt (lsuc i) (lsuc i))
-             (supplies : Operation (everything i)) where
-  open Iterate i using (State; Stage)
-  module Run = Iterate.Given i ext₀ ext down vu uv vv (everything i) supplies
+module Outer (i : Level) {j ℓ : Level} (𝒩 : NameClass i j ℓ) (ext : ∀ {a b} → FunExt a b)
+             (supplies : Operation 𝒩 (everything i)) where
+  open Iterate i 𝒩 using (State; Stage)
+  module Run = Iterate.Given i 𝒩 ext (everything i) supplies
 
-  record Compared {σ : Nat → Nat} (s : State σ) : SSet (lsuc (lsuc i)) where
+  record Compared {σ : Nat → Nat} (s : State σ) : SSet (lsuc (lsuc (i ⊔ j)) ⊔ ℓ) where
     constructor compared
     field
-      aux : Presentation i σ
+      aux : Presentation i 𝒩 σ
       agrees : Presentation.placed aux ≡ s
 
   module Start (X : Set i) where
     open Run.Start X using (start; module I)
     module N = At.Raw.System I.system
 
-    seed : Presentation i suc
+    seed : Presentation i 𝒩 suc
     seed = record
       { b = State.bank start
       ; raw = λ _ _ _ _ _ _ → reflᵉ
@@ -40,7 +39,7 @@ module Outer (i : Level) (ext₀ : FunExt lzero lzero) (ext : FunExt lzero i)
       ; named = λ _ _ _ _ _ _ _ → reflᵉ
       ; α = N.α
       ; comm = λ _ _ _ → reflᵉ
-      ; sets = I.names-set
+      ; names = I.names
       ; adequate = State.adequate start
       }
 
@@ -48,7 +47,7 @@ module Outer (i : Level) (ext₀ : FunExt lzero lzero) (ext : FunExt lzero i)
     initial = compared seed refl
 
   Family : {σ : Nat → Nat} → State σ → Set (lsuc i)
-  Family s = At.Bank.L (State.bank s) zero → Set i
+  Family s = Rows.Bank.L (State.bank s) zero → Set i
 
   -- Only the inner state and the input family vary in this motive.
   -- Abstract the update so checking the reflexive case keeps it folded.
@@ -62,7 +61,7 @@ module Outer (i : Level) (ext₀ : FunExt lzero lzero) (ext : FunExt lzero i)
          Compared (Run.Update.advance σ s E)
   step {σ} (compared a p) E = compared R.next (R.compare ∙ advance-path (Run.Update.advance σ) p E)
     where
-      module R = Renew i ext₀ ext down uu vu uv vv supplies σ a (tr Family (inv p) E)
+      module R = Renew i 𝒩 ext supplies σ a (tr Family (inv p) E)
 
   iterate : (k : ℕᵉ) (x : Run.F (height k)) →
             Compared (Stage.at (Run.run (height k)) x)

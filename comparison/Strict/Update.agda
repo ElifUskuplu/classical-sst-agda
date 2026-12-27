@@ -7,7 +7,7 @@ open import Agda.Primitive using (Level; SSet)
 open import Agda.Builtin.Nat using (Nat; zero; suc)
 open import HoTT.Paths using (Σ; _,_; tr)
 open import Faces.Columns using (Tag; _∘_)
-open import Construction.Move using (module At)
+open import Construction.Move using (module Rows)
 import Construction.Update
 open import 2LTT_C.Primitive using (C; c; ic)
 open import 2LTT_C.Exotypes.Exo_Equality using (_=ᵉ_; reflᵉ; exo-ap)
@@ -20,8 +20,8 @@ private
 
 -- An external invariant on the unmodified inner bank, for ALL rows.
 -- The actual recursive program does not supply this as a field.
-Strict : (σ : Nat → Nat) → At.Bank i σ → SSet i
-Strict σ b = let open At.Bank b in
+Strict : (σ : Nat → Nat) → Rows.Bank i σ → SSet i
+Strict σ b = let open Rows.Bank b in
   (m d k : Nat) (s : Tag (σ d) (σ m)) (t : Tag (σ k) (σ d)) (x : L m) →
   c (F {k} {m} (s ∘ t) x) =ᵉ c (F {k} {d} t (F {d} {m} s x))
 
@@ -44,13 +44,13 @@ pack E G reflᵉ a b p q r u =
   exo-ap (λ v → c (_ , (λ j → ic (v (c j)))))
     (funextᵉ λ j → slot E (p (ic j)) (q (ic j)) (r (ic j)) (u (ic j)))
 
-module Extend (i : Level) (σ : Nat → Nat) (b : At.Bank i σ) (law : Strict σ b)
-              (E : At.Bank.L b zero → Set i) where
-  open At i σ using (row)
-  open At.Bank b
+module Extend (i : Level) (σ : Nat → Nat) (b : Rows.Bank i σ) (law : Strict σ b)
+              (E : Rows.Bank.L b zero → Set i) where
+  open Rows i σ using (row)
+  open Rows.Bank b
 
   -- The inner update consumes only the rows ending at the minimal size.
-  table : At.Raw.Table i σ b
+  table : Rows.Tables.Table i σ b
   table (row m d s l , x) = =ᵉ-to-Id (law m d zero s l x)
 
   open Construction.Update.Update.Extend i σ b E table using (b⁺)

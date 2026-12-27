@@ -15,10 +15,10 @@ open import 2LTT_C.Primitive using (c; ic)
 open import 2LTT_C.Exotypes.Exo_Equality using (_=ᵉ_; reflᵉ; exo-ap)
 open import 2LTT_C.Types.Id_Type using (=ᵉ-to-Id)
 
-private variable i : Level
+private variable i j : Level
 
 module Kept {K : Set i} (ext₀ : FunExt lzero lzero) (ext : FunExt lzero i) (down : FunExt i lzero)
-            {A : Set i} {b p : Nat} (tag : A → Tag b p → K) where
+            {A : Set j} {b p : Nat} (tag : A → Tag b p → K) where
   open Stable {K = K} ext₀ ext down using (Good)
 
   at : {x y : A} → c x =ᵉ c y → (t : Tag b p) → c (tag x t) =ᵉ c (tag y t)
@@ -37,7 +37,7 @@ along : {j : Level} {A : Set i} {B : Set j} (f : A → B) {a b : A} →
 along f = exo-ap (λ a → c (f (ic a)))
 
 -- As Strict.Update.slot, for the tags of two slots at once.
-turn : {N Y K : Set i} (g : N → Y) (τ : N → K) {x y z w x′ y′ z′ w′ : Y}
+turn : {N Y : Set j} {K : Set i} (g : N → Y) (τ : N → K) {x y z w x′ y′ z′ w′ : Y}
        (p : c x =ᵉ c z) (q : c x =ᵉ c y) (r : c y =ᵉ c w) (u : Fibre g x)
        (p′ : c x′ =ᵉ c z′) (q′ : c x′ =ᵉ c y′) (r′ : c y′ =ᵉ c w′) (u′ : Fibre g x′)
        (e : c (τ (fst (tr (Fibre g) (=ᵉ-to-Id p) u))) =ᵉ

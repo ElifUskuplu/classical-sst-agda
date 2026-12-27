@@ -1,19 +1,60 @@
-# Semi-simplicial types from acyclic set covers
+# Semi-simplicial types from acyclic covers
 
-This Agda formalization constructs the type of semi-simplicial types
-in book HoTT (homotopy type theory) from one (non-propositional)
-axiom, **acyclic set covers**. This gives for every type `Y` a diagram
-`F ← N → Y` with `F` connected, `N → F` set-truncated, and `N → Y`
-acyclic. (See below for the precise definition.)
+This Agda formalization constructs the type `SST` of semi-simplicial
+types in book HoTT (homotopy type theory) from either of two hypotheses.
 
-The same construction gives semi-simplicial `m`-types for a variable
-`m`, and it then needs the axiom for `m`-types only.
+**Acyclic set covers (ASC)** is a non-propositional axiom (it gives
+data): a connected family of sets of names for every small type, with
+an acyclic type of names for each point.
 
-[Axiom](src/Axiom.agda) states the axiom and proves its easy cases, and
-[Main](src/Main.agda) defines the towers. The axiom follows from choice
-([Classical.SetCovers](src/Classical/SetCovers.agda)). It also holds in the
-∞-topos of sheaves on any 1-site. **That result is only announced here: it is
-not formalized in this repository.**
+```agda
+open import Main
+module Run (i : Level) (one : AcyclicSetCovers i) = FromAxiom i one
+```
+
+The axiom of **acyclic marked absorbing covers (AAC)** is a
+proposition about bounded types. See below for the precise
+formulation. From a proof of AAC we can derive cover data using all
+absorbing covers as parameters.
+
+```agda
+open import Absorbing
+module Run (i : Level) (a : AAC i) = FromAAC i a
+```
+
+Each `Run` defines the finite stages of semi-simplicial types in terms
+of classifiers `F`, matching types `M`, maps `drop`, as well as the limit
+`SST`, row and restriction rules, and `Boundaries`.  We fix `U =
+Set i`, `V = Set (lsuc i)` and `W = Set (lsuc (lsuc i))`.
+
+| | ASC | AAC |
+|---|---|---|
+| Sets of names `A` | Any set in `U` | Bounded set in `V` |
+| Evidence for `A` | `IsSet A : U` | `Bounded A : W` |
+| Requests at renewal | Types in `U` | Sums of small types over `A` in `V` |
+| Cover parameters and placements | `V` | `W` |
+| Fillers, tags, label rows and matching types | `U` | `U` |
+| Classifiers and `SST` | `V` | `V` |
+
+Both use the same proof for finite lists and the same iteration. This
+gives the same interface and conversion rules, but without identifying
+the two towers or asserting an implication between the hypotheses.
+For semi-simplicial `m`-types, ASC for `m`-types suffices, even for
+variable `m`. [Classical.SetCovers](src/Classical/SetCovers.agda)
+derives ASC from the axiom of choice and set covers.
+
+**Arithmetic conservativity.** Adding AAC at all finite universe levels
+simultaneously to constructive HoTT proves no new sentences of first-order
+arithmetic when existence and disjunction carry witnesses. In particular,
+one can use the construction of `SST` from AAC at no extra arithmetic cost.
+
+**Models.** Both ASC and AAC hold in every accessible left exact
+localization of presheaves of spaces on a small 1-category, for
+sufficiently large universes. This includes sheaves of spaces on every
+small 1-site, with or without hypercompletion.
+
+These are [announcements of metatheorems](#arithmetic-conservativity-and-models).
+The Agda proofs here start from the stated hypotheses.
 
 An optional [comparison in two-level type theory](#finite-comparison-in-2ltt)
 identifies the tower with arbitrary fillers, at every finite height, with
@@ -30,26 +71,32 @@ agentic AI.
 
 ## Quick start
 
-With Agda 2.9.0, run this from the repository root:
+With Agda 2.9.0, run the command for the desired entry from the repository root:
 
-```sh
-agda --no-libraries -i src src/Main.agda
-```
+| Entry | Check |
+|---|---|
+| ASC and truncated ASC | `agda --no-libraries -i src src/Main.agda` |
+| Bounded cover data | `agda --no-libraries -i src src/BoundedCovers.agda` |
+| AAC | `agda --no-libraries -i src src/Absorbing.agda` |
+| Choice | `agda --no-libraries -i src src/Classical.agda` |
+| Optional finite comparison | [Commands with the pinned 2LTT checkout](#checking-the-comparison) |
 
 The ordinary build uses only Agda primitives and builtins. For incremental
 work, `agda src/Main.agda` uses the local [library file](classical-sst.agda-lib).
 
-- [The axiom](#the-axiom) states the assumption and what is known about it.
+- [Acyclic set covers](#acyclic-set-covers) and [absorbing covers](#absorbing-covers)
+  state the hypotheses and explain [the intermediate theorem](#bounded-cover-data).
 - [The construction](#the-construction) gives the interface and the first two boundary calculations.
-- [Proof and repository map](#proof-and-repository-map) explains how the axiom is used and how the induction works.
+- [Proof and repository map](#proof-and-repository-map) explains how the cover data enter the induction.
 - [Assumptions](#assumptions) lists the postulates and the scope of `--safe`.
 - [Checking the comparison](#checking-the-comparison) and [running the audit](#running-the-audit) give the remaining build commands.
 
-## The axiom
+## Acyclic set covers
 
 A type is **acyclic** if its suspension is contractible. Write `∥ A ∥` for
 propositional truncation and fix a universe level `i`. The axiom gives, for
-every `Y : Set i`, an element of the record `AcyclicSetCover Y`:
+every `Y : Set i`, an element of the record
+[`AcyclicSetCover Y`](src/Axiom.agda):
 
 ```text
 F         : Set (lsuc i)
@@ -74,7 +121,7 @@ TruncatedSetCovers i m = (Y : Set i) → Truncated m Y → AcyclicSetCover Y
 where `m = 0` means sets. The following is proved here.
 
 - **Sets and connected types** have acyclic set covers. A set names itself.
-  For a connected type `Y`, take `F` to be `Y`, with one name for each
+  For a connected type `Y`, take `F` to be a lift of `Y`, with one name for each
   point. So semi-simplicial sets need no axiom, as
   [Examples.Sets](src/Examples/Sets.agda) shows.
 - **Each single `h f` is surjective** (`surjective`). So the axiom implies
@@ -82,10 +129,110 @@ where `m = 0` means sets. The following is proved here.
 - **Choice implies the axiom** (`choice` in
   [Classical.SetCovers](src/Classical/SetCovers.agda)).
 
+## Absorbing covers
+
+[Bounded.Least](src/Bounded/Least.agda) defines the bounded sets by
+intersecting all proposition-valued predicates `P : V → V` that imply
+sethood, contain the lifted small sets and `π₀ (Σ U IsSet)`, and are
+closed under dependent sums and surjective images in sets with small
+identity types. The intersection takes values in `W`. The predicate
+“a set with small identity types” is itself admissible, so every bounded
+set has small identity types. A **bounded type** `Y : V` is merely
+equivalent to a sum of small types over a bounded set.
+
+In [Absorbing.Axiom](src/Absorbing/Axiom.agda), a **cover** `D : Y → V`
+has a bounded total set and is flabby: given `b : B → Y` from a small
+set, a partial section of `D` along `b` on any small proposition-valued
+subset of `B` merely extends to all of `B`. The cover **absorbs** if
+for every cover `E` of its total set there merely exists a family
+
+```text
+(y : Y) → (Σ (D y) λ d → E (y , d)) ≃ D y.
+```
+
+Let `T Y` be the type of absorbing covers. For every bounded `Y` and
+`y : Y`, **AAC** says that `Σ (T Y) λ D → fst D y` is acyclic.
+The mark over `y` is part of this last type; the equivalences in
+absorption have no condition on marks. [Absorbing](src/Absorbing.agda)
+specializes to the least class and proves `aac-prop i : IsProp (AAC i)`.
+
+### Bounded cover data
+
+The intermediate theorem `bounded-covers i : AAC i → BoundedCovers (least i)`
+supplies a [single cover](src/Supply/FromAxiom.agda) for each displayed
+sum `Σ A E` with `A` bounded and `E : A → U`. The fields are as in ASC,
+with `F : W`, `N : F → V` and a proof that each `N f` is bounded.
+The recursion only asks for sums of this form.
+
+[Absorbing.Covers](src/Absorbing/Covers.agda) proves the theorem as follows:
+
+1. Apply AAC at the new point of `Y + 1` and restrict to `Y`. This proves
+   `∥ T Y ∥`, even for empty `Y`.
+2. Cover the pullback of two absorbing covers over `Y`. Small identity
+   types make the pullback bounded. Both covers absorb this common
+   refinement, giving a mere path between them by univalence.
+3. Take `T Y` itself as the connected parameter type. The names at `D`
+   are its total set, labelled by projection. The fibre over `y` is
+   equivalent to `fst D y`, so AAC gives precisely the marked acyclicity.
+
+The [bounded entry](src/BoundedCovers.agda) also works on its own with any
+[closed class](src/Bounded.agda) and data of the indicated form:
+
+```agda
+open import BoundedCovers
+module Run (i : Level) (C : Closed i) (one : BoundedCovers C) =
+  FromBoundedCovers i C one
+```
+
+Its [conversion checks](src/Examples/BoundedCovers.agda) are independent
+of the least class, set truncation, absorption and choice.
+
+## Arithmetic conservativity and models
+
+The results in this section are announcements. Their proofs are outside
+the Agda verification in this repository.
+
+**Conservativity.** Let `S` be intensional Martin-Löf type theory with
+Π, Σ, identity types, finite coproducts, unit, natural numbers, W-types,
+pushouts, a hierarchy of univalent universes and judgmental Π- and Σ-η.
+It assumes no choice, excluded middle or resizing. Let `S + AAC` add
+`AAC i` for every finite universe level `i`.
+
+For a sentence `φ` of intuitionistic first-order arithmetic, write `φ^Σ`
+for the interpretation of `∃` and `∨` by dependent sums and coproducts,
+and `φ^∥∥` for the interpretation that propositionally truncates both.
+The result is
+
+```text
+If S + AAC ⊢ φ^Σ  or  S + AAC ⊢ φ^∥∥,  then  S ⊢ φ^Σ.
+```
+
+For prenex sentences one also obtains `S ⊢ φ^∥∥`. For arbitrary sentences
+the conclusion uses the witness-carrying interpretation. The argument
+does not extract a construction of `SST` in `S` alone. Whether ASC has
+the same conservativity property over this constructive base remains open.
+
+**Models and implications.** The model theorem above uses a classical
+metatheory with choice and full universes at inaccessible cardinals
+sufficiently large for the category and the localization. The arithmetic
+argument uses a separate constructive model.
+
+Although both axioms hold in those models, there is no uniform term in
+`S` deriving ASC from AAC at the same level. This holds under the model
+assumptions above. Even AAC at every finite level cannot supply ASC at
+level zero: a derivation would use only finitely many AAC instances.
+Their conjunction is a proposition valid in presheaves of spaces on
+every ordinary category small in the lowest universe. No such proposition
+can uniformly supply ASC data with names in that universe, even for
+1-types. This obstruction leaves open whether AAC implies `∥ ASC ∥`.
+The converse direction, from ASC data to AAC, remains open both at a
+fixed level and for the two schemes at all finite levels.
+
 ## The construction
 
-[Main](src/Main.agda) has two entry points, and [Classical](src/Classical.agda)
-has two more for choice:
+Alongside `FromAAC` and `FromBoundedCovers`, [Main](src/Main.agda)
+provides two entries for ASC and [Classical](src/Classical.agda) provides
+two more for choice:
 
 ```agda
 open import Classical
@@ -116,7 +263,8 @@ SST = Σ ((n : ℕ) → F n) λ X → (n : ℕ) → drop n (X (suc n)) ≡ X n
 ```
 
 The three equations hold by conversion, even for variable `n` and `m`.
-[Examples.Laws](src/Examples/Laws.agda) checks them by `refl`.
+[Examples.Laws](src/Examples/Laws.agda) and
+[Examples.Absorbing](src/Examples/Absorbing.agda) check them by `refl`.
 
 For example, an edge boundary is a pair of vertices. Given an edge
 family `D : X → X → Set i`, let `E : M 0 X → Set i` apply `D` to the
@@ -158,13 +306,14 @@ higher types.
 The construction first computes the paths using names, which belong to
 sets. It then proves that the paths descend to the labels themselves. The
 interface between these two arguments is
-[`Operation C`](src/Construction/Supply.agda).
+[`Operation names C`](src/Construction/Supply.agda).
 
 ### Names, tags and placements
 
-For `X : Set i`, a supply consists of a parameter type `Θ : Set (lsuc i)`,
-sets `N θ : Set i`, labels `h θ : N θ → X`, and a **tag** `τ θ : N θ → K θ`
-for each name. Given a finite `J : Set`, a placement of a list `x : J → X`
+For a type `X` to be named, a supply consists of a parameter type `Θ`,
+sets of names `N θ`, labels `h θ : N θ → X`, and a **tag** `τ θ : N θ → K θ`
+for each name. The tag type `K θ` stays in `Set i` at both sizes of names.
+Given a finite `J : Set`, a placement of a list `x : J → X`
 chooses one parameter, names for the entries with **different tags**, and
 paths witnessing their labels:
 
@@ -187,11 +336,25 @@ the constant map
 is an equivalence. Its inverse turns a path computed at each placement
 into a single path on the labels.
 
-The parameter `C : Fillers i` says which types may be fillers and which
-types must be named. The construction only names the fillers themselves and
-sums of fillers over sets. Sums of `m`-types over sets are `m`-types. This is
-why the axiom for `m`-types suffices for `m`-truncated fillers. The two
-instances are in [Construction.Fillers](src/Construction/Fillers.agda).
+The parameter `C : Fillers i` gives the codes `U` and their decoding
+`El : U → Set i`. A `NameClass` specifies which sets of names can be
+used again. An operation takes a set `A`, evidence that it belongs to the
+class, and `E : A → U`. It supplies names for `Σ A (λ a → El (E a))`.
+The initial request uses the unit set; each later request uses the names
+at the current support.
+
+In [Main](src/Main.agda), `Operation C` specializes this interface to
+all small sets of names. The two choices of fillers are in
+[Construction.Fillers](src/Construction/Fillers.agda). For truncated
+fillers, `FromTruncatedAxiom` uses closure of `m`-types under sums over
+sets to apply the axiom.
+
+For clients supplying their own operation, `Main.Sequence i C op` still
+takes a small-name operation. Apply `op A s E` to a set, its sethood
+proof and a family of codes. At the more general interface, `Tower i names
+ext C op` takes a name class and one universe-polymorphic function
+extensionality argument. `Comparison.Assemble i names ext op` uses the
+same arguments with `C` fixed to `everything i`.
 
 ### From placements to the tower
 
@@ -210,16 +373,23 @@ presentation by names. The first row is `M n X`.
 
 The type `Tag p t` of face selections is unrelated to the tags of names.
 
-The state and the operation live in `Set (lsuc (lsuc i))` because they
-include a parameter type in `Set (lsuc i)`. Each row lives in `Set i`.
+The state and the operation live one level above the parameter type:
+in `W` for ASC and one level above `W` for AAC. Each row lives in `Set i`.
 Only the preceding classifier and its first row enter the next classifier,
 so `F n` stays in `Set (lsuc i)` without resizing.
 
-### From the axiom to placements
+[Examples.NameLevels](src/Examples/NameLevels.agda) checks the same
+construction with an abstract class of names in `Set (lsuc i)`. Membership
+evidence, parameters and placements then live in `Set (lsuc (lsuc i))`.
+The list proof also needs closure under sums indexed by small sets of tags.
+The example takes these hypotheses and covers of displayed sums as inputs,
+and checks the classifier, drop and `SST` equations by `refl`.
 
-The axiom speaks about names of one point, and the construction needs names
-of finite lists. [Supply.FromAxiom](src/Supply/FromAxiom.agda) bridges the
-gap by proving that every placement type is acyclic.
+### From single covers to placements
+
+ASC and the bounded cover data give names of one point at a time. The
+construction needs names of finite lists. [Supply.FromAxiom](src/Supply/FromAxiom.agda)
+bridges the gap by proving that every placement type is acyclic.
 
 - **Name the parameters.** Let `F`, `N`, `h` be the acyclic set cover of `Y`.
   First name the points of the connected type `F`. A name of `y : Y` is then a
@@ -236,7 +406,7 @@ gap by proving that every placement type is acyclic.
   the placements form another acyclic colimit.
 - **Combine.** A placement of `y : J → Y` consists of a name of each `y t`
   over some `f t : F`, and a placement of the list `f` in `F`. The first part
-  is a finite product of acyclic types by the axiom.
+  is a finite product of acyclic types by the marked fibre condition.
   [HoTT.Acyclic](src/HoTT/Acyclic.agda) proves the constant-map equivalence
   above from contractibility of the suspension.
 
@@ -246,13 +416,13 @@ the problem to [finite joins of paths](src/Supply/FiniteJoins.agda),
 [forward orbits](src/Supply/Orbits.agda) and
 [null transitions](src/Supply/NullTransitions.agda).
 
-### From choice to the axiom
+### From choice to ASC
 
 By choice, the sections of `X → π₀ X` form a connected type. Each section is
 a cover of `X` by a set, with decidable equality by Diaconescu’s argument.
 Repeating these covers infinitely often, as above, gives the parameters and
-names required by the axiom. This is the only place where set truncation is
-used.
+names required by ASC. This argument and the definition of the least
+bounded class are the two uses of set truncation.
 
 For the underlying colimit arguments, start with
 [Foundations](src/Foundations.agda). [Sequential](src/HoTT/Sequential.agda)
@@ -265,13 +435,14 @@ the path used to transport a mark.
 ## Finite comparison in 2LTT
 
 The optional `comparison/` build uses the same `Construction.Iteration`
-as `Main`. [Target](comparison/Target.agda) states the comparison,
-[Comparison](comparison/Comparison.agda) proves it for any operation that
-names all small types, [AxiomComparison](comparison/AxiomComparison.agda)
-specializes it to `FromAxiom`, and
-[ClassicalComparison](comparison/ClassicalComparison.agda) to choice. The
-comparison is for arbitrary fillers. The tower with truncated fillers is
-not compared here.
+as the ordinary entries. [Target](comparison/Target.agda) states the comparison.
+[Comparison](comparison/Comparison.agda) proves it for an operation on
+displayed sums with arbitrary fillers and either size of names.
+`Comparison.Equivalences` exposes the following results through
+[`AxiomComparison.Compared i one`](comparison/AxiomComparison.agda),
+[`AbsorbingComparison.FromAAC i a`](comparison/AbsorbingComparison.agda) and
+[`ClassicalComparison.FromChoice i ac`](comparison/ClassicalComparison.agda).
+Truncated fillers are outside the scope of the comparison.
 
 For an outer natural number `k : ℕᵉ`, let `n = height k` be its ordinary
 counterpart. Write `SST₂` for the reference family, `e k` for the forward
@@ -309,7 +480,7 @@ of infinite limits.
 
 The reference is the noncumulative
 [`2LTT_C`](https://github.com/UnivalencePrinciple/2LTT-Agda/tree/79af7b95abc536c0e4ba7bbbe2a2a45c541dab21/2LTT_C).
-To check all three modules without registering a library, run from the
+To check all four modules without registering a library, run from the
 repository root:
 
 ```sh
@@ -319,6 +490,7 @@ git -C "$TWO_LEVEL" checkout --detach 79af7b95abc536c0e4ba7bbbe2a2a45c541dab21
 agda --no-libraries -i comparison -i src -i "$TWO_LEVEL" comparison/Comparison.agda
 agda --no-libraries -i comparison -i src -i "$TWO_LEVEL" comparison/AxiomComparison.agda
 agda --no-libraries -i comparison -i src -i "$TWO_LEVEL" comparison/ClassicalComparison.agda
+agda --no-libraries -i comparison -i src -i "$TWO_LEVEL" comparison/AbsorbingComparison.agda
 ```
 
 Alternatively, [comparison.agda-lib](comparison/comparison.agda-lib)
@@ -333,9 +505,18 @@ in particular for Σ, unit and `Tag`. The tower, the two kinds of fillers and
 the low-dimensional examples check with `--safe`. They take function
 extensionality and an operation as explicit parameters.
 
-The axiom and choice are always parameters, never postulates. `Main` imports
-the first four of these modules with postulates. `Classical` also imports the
-last one:
+The cover hypotheses and choice are parameters. The following table lists
+the postulate modules loaded by each entry. The common assumptions are
+function extensionality, univalence, pushouts and propositional truncation.
+
+| Entry | Input | Postulate modules loaded |
+|---|---|---|
+| `Main` | ASC or truncated ASC | Common four |
+| `BoundedCovers` | `Closed i` and bounded cover data | Common four |
+| `Absorbing` | AAC for the least bounded class | Common four and set truncation |
+| `Classical` | Choice, or set choice with mere set covers | Common four and set truncation |
+| `Comparison` | A name class, function extensionality and an operation | Three reference modules only |
+| Comparison specializations | ASC, choice or AAC | Corresponding ordinary imports and three reference modules |
 
 | Module | Assumption |
 |---|---|
@@ -343,7 +524,7 @@ last one:
 | [Univalence](src/HoTT/Univalence.agda) | `id-to-equiv` is an equivalence in each universe |
 | [Pushout](src/HoTT/Pushout.agda) | Pushouts for which dependent restriction to cocones is an equivalence, giving propositional computation including on glue |
 | [Truncation](src/HoTT/Truncation.agda) | Propositional truncation with elimination into propositions at any level |
-| [Components](src/HoTT/Components.agda) | Set truncation with dependent elimination into sets at any level and propositional computation (for choice only) |
+| [Components](src/HoTT/Components.agda) | Set truncation with dependent elimination into sets at any level and propositional computation |
 
 There are no postulates in `comparison/`. The reference imports declare
 `funextᵉ`, `FUNEXT` and `UNIVALENCE`. The reference proves `UIPᵉ` for
@@ -351,23 +532,26 @@ outer equality. Only the optional build uses `--two-level`.
 
 ## Running the audit
 
-All eleven checks passed with Agda 2.9.0. The optional [audit runner](audit.py)
-uses the Python 3 standard library. From the repository root:
+All 15 checks passed with Agda 2.9.0 at the comparison pin above. The
+[audit runner](audit.py) uses the Python 3 standard library. From the
+repository root:
 
 ```sh
-python3 audit.py                          # eight ordinary checks
-python3 audit.py --two-level "$TWO_LEVEL" # also the three comparison checks
+python3 audit.py                          # eleven ordinary checks
+python3 audit.py --two-level "$TWO_LEVEL" # also the four comparison checks
 ```
 
 The full audit requires a clean `2LTT_C` at the revision above. Each
 check runs `agda` with `--no-libraries --ignore-interfaces -Werror`.
 The runner checks coverage of the local modules, Agda pragmas and the
-names and locations of postulate declarations. It reports which
-postulate modules Agda checks, and fails if `Main` loads set truncation.
-It does not infer which axioms occur in the elaborated proof terms.
+names and locations of postulate declarations. It checks the postulate
+modules in each import trace. In particular, `Main` and the bounded data
+entry exclude set truncation. The bounded entry also excludes the least
+class and absorption, and the AAC entry excludes choice.
+These are checks of imports, without analysis of elaborated proof terms.
 
 <details>
-<summary>Run the eleven checks directly with Agda</summary>
+<summary>Run the fifteen checks directly with Agda</summary>
 
 ```sh
 agda --no-libraries --ignore-interfaces -Werror --safe -i src src/Construction.agda
@@ -376,11 +560,15 @@ agda --no-libraries --ignore-interfaces -Werror --safe -i src src/Examples/LowDi
 agda --no-libraries --ignore-interfaces -Werror -i src src/Foundations.agda
 agda --no-libraries --ignore-interfaces -Werror -i src src/Main.agda
 agda --no-libraries --ignore-interfaces -Werror -i src src/Examples/Laws.agda
+agda --no-libraries --ignore-interfaces -Werror -i src src/Examples/NameLevels.agda
 agda --no-libraries --ignore-interfaces -Werror -i src src/Examples/Sets.agda
 agda --no-libraries --ignore-interfaces -Werror -i src src/Examples/Classical.agda
+agda --no-libraries --ignore-interfaces -Werror -i src src/Examples/BoundedCovers.agda
+agda --no-libraries --ignore-interfaces -Werror -i src src/Examples/Absorbing.agda
 agda --no-libraries --ignore-interfaces -Werror -i comparison -i src -i "$TWO_LEVEL" comparison/Comparison.agda
 agda --no-libraries --ignore-interfaces -Werror -i comparison -i src -i "$TWO_LEVEL" comparison/AxiomComparison.agda
 agda --no-libraries --ignore-interfaces -Werror -i comparison -i src -i "$TWO_LEVEL" comparison/ClassicalComparison.agda
+agda --no-libraries --ignore-interfaces -Werror -i comparison -i src -i "$TWO_LEVEL" comparison/AbsorbingComparison.agda
 ```
 
 </details>

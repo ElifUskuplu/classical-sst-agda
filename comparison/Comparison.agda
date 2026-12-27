@@ -3,13 +3,14 @@
 -- Compare the tower with the reference at every outer height.
 module Comparison where
 
-open import Agda.Primitive using (Level; lzero; lsuc; SSet)
+open import Agda.Primitive using (Level; lsuc; SSet)
 open import Agda.Builtin.Nat using (Nat; zero)
 open import HoTT.Reindex using (Σ; _,_; fst; snd; _≡_; refl; _∙_; ap; FunExt;
                                 tr; funext; inv; Iso; iso; alongΣ; _then_; reverse; change;
-                                module Base; on-families; retarget; equiv; asIso; isEquiv)
-open import Construction.Move using (module At)
-open import Construction.Fillers using (Operation; everything)
+                                module Base; on-families; retarget; equiv; asIso; isEquiv; _≃_; back)
+open import Construction.Move using (module Rows)
+open import Construction.Supply using (NameClass; Operation)
+open import Construction.Fillers using (everything)
 open import Construction.Iteration using (module Iterate)
 open import Strict.Placed using (module Presentation)
 open import Strict.Iteration using (module Outer)
@@ -63,14 +64,12 @@ module Packing (i : Level) (n : ℕᵉ) where
     carry (D.recover X) (λ b → A (Compare.M.unpack n X n (c b)))
   packed-second X A = second (funextᵉ D.recover) X (D.recover X) A
 
-module Assemble (i : Level) (ext₀ : FunExt lzero lzero) (ext : FunExt lzero i)
-                (down : FunExt i lzero) (uu : FunExt i i) (vu : FunExt (lsuc i) i)
-                (uv : FunExt i (lsuc i)) (vv : FunExt (lsuc i) (lsuc i))
-                (supplies : Operation (everything i)) where
-  open Iterate i using (State)
-  open Outer i ext₀ ext down uu vu uv vv supplies using (module Run; Compared; iterate; Family)
-  open Iterated i ext₀ ext down uu vu uv vv supplies using (sizes; boundary; module Advance)
-  open Start i ext₀ ext down uu vu uv vv supplies using (seed-rows)
+module Assemble (i : Level) {j ℓ : Level} (𝒩 : NameClass i j ℓ) (ext : ∀ {a b} → FunExt a b)
+                (supplies : Operation 𝒩 (everything i)) where
+  open Iterate i 𝒩 using (State)
+  open Outer i 𝒩 ext supplies using (module Run; Compared; iterate; Family)
+  open Iterated i 𝒩 ext supplies using (sizes; boundary; module Advance)
+  open Start i 𝒩 ext supplies using (seed-rows)
 
   -- The rows share the diagram returned at this very argument of iterate.
   record Diagram (k : ℕᵉ) (x : Run.F (height k)) : SSet (lsuc i) where
@@ -88,17 +87,17 @@ module Assemble (i : Level) (ext₀ : FunExt lzero lzero) (ext : FunExt lzero i)
       module A = Advance k x E (X old) (rows old)
 
   build : (k : ℕᵉ) (x : Run.F (height k)) → Diagram k x
-  build zeroᵉ x = diagram (Initial.diagram ext₀ ext x) (seed-rows x)
+  build zeroᵉ x = diagram (Initial.diagram ext ext x) (seed-rows x)
   build (succᵉ k) (x , E) = grow k x E (build k x)
 
   at-zero : (k : ℕᵉ) (x : Run.F (height k)) →
-            Iso (At.Bank.L (Presentation.b (Compared.aux (iterate k x))) zero)
+            Iso (Rows.Bank.L (Presentation.b (Compared.aux (iterate k x))) zero)
                 (Boundary i (succᵉ k) (X (build k x)))
   at-zero k x = Compare.Rows.row (rows (build k x)) zeroᵉ (succᵉ k) (boundary k)
 
   private
     row₀ : {σ : Nat → Nat} → State σ → Set i
-    row₀ s = At.Bank.L (State.bank s) zero
+    row₀ s = Rows.Bank.L (State.bank s) zero
 
     -- Reverse the Iso so its inverse uses tr along p itself.
     retreat : {σ : Nat → Nat} {s t : State σ} → s ≡ t → Iso (row₀ t) (row₀ s)
@@ -130,13 +129,13 @@ module Assemble (i : Level) (ext₀ : FunExt lzero lzero) (ext : FunExt lzero i)
     (λ b → E (Iso.back (matching k x) b))
   boundary-family k x E =
     let w = fibrant-witness (Map-is-fibrant i (succᵉ k) (X (build k x)) (succᵉ (succᵉ k)))
-    in funext uv λ b → successor-family k x E (M.unpack (c b)) ∙
+    in funext ext λ b → successor-family k x E (M.unpack (c b)) ∙
          ap (λ t → E (Iso.back (matching k x) t)) (=ᵉ-to-Id (pr2ᵉ (pr2ᵉ (pr2ᵉ w)) (c b)))
     where
       module M = Compare.M (succᵉ k) (X (build k x)) (succᵉ k)
 
   module Pack (k : ℕᵉ) = Packing i (succᵉ k)
-  module T = Target.Target i ext₀ ext down vu uv vv supplies
+  module T = Target.Target i 𝒩 ext supplies
 
   code : (k : ℕᵉ) → Run.F (height k) → SST i (succᵉ k)
   code k x = ic (Pack.D.pack k (X (build k x)))
@@ -180,7 +179,7 @@ module Assemble (i : Level) (ext₀ : FunExt lzero lzero) (ext : FunExt lzero i)
     extension-iso : (k : ℕᵉ) → isEquiv (code k) →
                     Iso (Run.F (height (succᵉ k))) (SST i (succᵉ (succᵉ k)))
     extension-iso k r =
-      alongΣ (λ x → on-families uv (packed-boundary k x)) then
+      alongΣ (λ x → on-families ext (packed-boundary k x)) then
       Base.reindex (asIso (code k , r)) (λ y → T.B k y → Set i) then reference-pair
 
     -- The sum equivalence computes to the right side of extension. Use
@@ -200,3 +199,31 @@ module Assemble (i : Level) (ext₀ : FunExt lzero lzero) (ext : FunExt lzero i)
   drop-square : (k : ℕᵉ) (z : Run.F (height (succᵉ k))) →
                 trunc i (succᵉ k) (code (succᵉ k) z) ≡ code k (Run.drop (height k) z)
   drop-square = T.Comparison.drop-square comparison
+
+-- Expose contractible fibres for both maps. The inverse used to extend
+-- a diagram is the inverse of this very boundary equivalence.
+module Equivalences (i : Level) {j ℓ : Level} (𝒩 : NameClass i j ℓ) (ext : ∀ {a b} → FunExt a b)
+                    (supplies : Operation 𝒩 (everything i)) where
+  private module Inner = Iterate.Given i 𝒩 ext (everything i) supplies
+  module Spec = Target.Target i 𝒩 ext supplies
+  module Proof = Assemble i 𝒩 ext supplies
+
+  comparison : Spec.Comparison
+  comparison = Proof.comparison
+
+  classifier : (k : ℕᵉ) → Inner.F (height k) ≃ SST i (succᵉ k)
+  classifier k = equiv (Spec.Comparison.e comparison k)
+
+  boundary : (k : ℕᵉ) (x : Inner.F (height k)) →
+             Inner.M (height k) x ≃ Spec.B k (fst (classifier k) x)
+  boundary k x = equiv (Spec.Comparison.matching comparison k x)
+
+  extend : (k : ℕᵉ) (x : Inner.F (height k)) (D : Inner.M (height k) x → Set i) →
+           fst (classifier (succᵉ k)) (x , D) ≡
+           (fst (classifier k) x Ref., (λ b → D (back (asIso (boundary k x)) b)))
+  extend = Spec.Comparison.extend comparison
+
+  drop-square : (k : ℕᵉ) (z : Inner.F (height (succᵉ k))) →
+    trunc i (succᵉ k) (fst (classifier (succᵉ k)) z) ≡
+    fst (classifier k) (Inner.drop (height k) z)
+  drop-square = Spec.Comparison.drop-square comparison

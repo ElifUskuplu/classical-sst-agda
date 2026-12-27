@@ -78,13 +78,12 @@ module Masks (ext₀ : FunExt lzero lzero) where
   edges : Iso (Ix 2) (Tag 1 2)
   edges = iso edge code (λ { first → refl ; (next first) → refl ; (next (next first)) → refl }) decode
 
-module Boundaries (i : Level)
-                  (ext₀ : FunExt lzero lzero) (ext : FunExt lzero i) (down : FunExt i lzero)
-                  (vu : FunExt (lsuc i) i) (uv : FunExt i (lsuc i)) (vv : FunExt (lsuc i) (lsuc i))
-                  (C : Fillers i) (op : Operation C) (V : Fillers.U C) where
+module Boundaries (i : Level) {j k : Level} (names : NameClass i j k)
+                  (ext : ∀ {a b} → FunExt a b)
+                  (C : Fillers i) (op : Operation names C) (V : Fillers.U C) where
   open Fillers C using (U; El)
-  open Tower i ext₀ ext down vu uv vv C op
-  open Masks ext₀
+  open Tower i names ext C op
+  open Masks ext
 
   -- The type of vertices.
   X = El V

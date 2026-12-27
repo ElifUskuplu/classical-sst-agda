@@ -8,18 +8,19 @@ module Construction where
 open import Agda.Builtin.Nat public using (zero; suc) renaming (Nat to ℕ)
 open import HoTT.Paths public
 open import Faces.Columns public using (Tag; _∘_)
-open import Construction.Supply public using (Supply; Fillers; Operation; module AtSupply)
-open import Construction.Move using (module At)
+open import Construction.Supply public using (NameClass; small; Supply; Fillers; Operation; module AtSupply)
+open import Construction.Move using (module Rows)
 open import Construction.Iteration using (module Iterate)
 
-module Tower (i : Level)
-             (ext₀ : FunExt lzero lzero) (ext : FunExt lzero i) (down : FunExt i lzero)
-             (vu : FunExt (lsuc i) i) (uv : FunExt i (lsuc i)) (vv : FunExt (lsuc i) (lsuc i))
-             (C : Fillers i) (op : Operation C) where
+module Tower (i : Level) {j k : Level} (names : NameClass i j k)
+             (ext : ∀ {a b} → FunExt a b) (C : Fillers i) (op : Operation names C) where
   open Fillers C
-  open Iterate i
-  open Given ext₀ ext down vu uv vv C op public using (F; M; drop; extension)
-  open Given ext₀ ext down vu uv vv C op using (run)
+  open Iterate i names
+  open Given ext C op public using (F; M; drop; extension)
+  open Given ext C op using (run)
+
+  SST : Set (lsuc i)
+  SST = Σ ((n : ℕ) → F n) λ X → (n : ℕ) → drop n (X (suc n)) ≡ X n
 
   base : F zero ≡ U
   base = refl
@@ -31,11 +32,11 @@ module Tower (i : Level)
   grade n = Stage.σ (run n)
 
   row : (n : ℕ) → F n → ℕ → Set i
-  row n X = At.Bank.L (State.bank (Stage.at (run n) X))
+  row n X = Rows.Bank.L (State.bank (Stage.at (run n) X))
 
   restrict : (n : ℕ) (X : F n) {d m : ℕ} →
              Tag (grade n d) (grade n m) → row n X m → row n X d
-  restrict n X = At.Bank.F (State.bank (Stage.at (run n) X))
+  restrict n X = Rows.Bank.F (State.bank (Stage.at (run n) X))
 
   matching : (n : ℕ) (X : F n) → M n X ≡ row n X zero
   matching n X = refl

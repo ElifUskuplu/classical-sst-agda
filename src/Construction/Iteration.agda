@@ -5,26 +5,32 @@ module Construction.Iteration where
 
 open import HoTT.Paths hiding (lift; cancel)
 open import Agda.Builtin.Nat using (Nat; zero; suc)
-open import Construction.Move using (module At)
-open import Construction.Supply using (Fillers; Operation)
-open import HoTT.Sets using (IsSet)
-open import Construction.Adequacy using (Adequate)
+open import Construction.Move using (module Rows; module At)
+open import Construction.Supply using (NameClass; Fillers; Operation; Supply; module AtSupply;
+                                       forget; forget-enough)
+open import HoTT.Sets using (One)
+open import Construction.Adequacy using (AdequateAt)
 open import Construction.Vertex using (module Vertex; module Initial)
 open import Construction.Renewal using (module Renew)
 
-module Iterate (i : Level) where
-  record State (σ : Nat → Nat) : Set (lsuc (lsuc i)) where
+module Iterate (i : Level) {j k : Level} (C : NameClass i j k) where
+  open NameClass C using (Member; one)
+  private
+    n = i ⊔ j
+    state-level = lsuc (lsuc n) ⊔ k
+
+  record State (σ : Nat → Nat) : Set state-level where
     constructor state
-    open At i σ
+    open At i j σ
     field
       bank : Bank
       system : Raw.System bank
     open Raw.System system using (Θ; A)
     field
-      names : (θ : Θ) (m : Nat) → IsSet (A θ m)
-      adequate : (m : Nat) (x : Bank.L bank m) → Adequate (Raw.Fixed.Pl bank system m x)
+      names : (θ : Θ) (m : Nat) → Member (A θ m)
+      adequate : (m : Nat) (x : Bank.L bank m) → AdequateAt i (Raw.Fixed.Pl bank system m x)
 
-  record Stage : Set (lsuc (lsuc i)) where
+  record Stage : Set state-level where
     constructor stage
     field
       σ : Nat → Nat
@@ -32,35 +38,35 @@ module Iterate (i : Level) where
       at : classifier → State σ
 
     matching : classifier → Set i
-    matching x = At.Bank.L (State.bank (at x)) zero
+    matching x = Rows.Bank.L (State.bank (at x)) zero
 
-  module Given (ext₀ : FunExt lzero lzero) (ext : FunExt lzero i) (down : FunExt i lzero)
-               (vu : FunExt (lsuc i) i) (uv : FunExt i (lsuc i)) (vv : FunExt (lsuc i) (lsuc i))
-               (C : Fillers i) (supplies : Operation C) where
-    open Fillers C
+  module Given (ext : ∀ {a b} → FunExt a b)
+               (fillers : Fillers i) (supplies : Operation C fillers) where
+    open Fillers fillers
 
     module Start (X : U) where
-      supply = supplies (El X) (filler X)
-      module I = Initial (fst supply) ext₀ ext down
+      supply = supplies (One n) one (λ _ → X)
+      module I = Initial (forget (El X) (fst supply)) ext
 
       start : State suc
-      start = state (Vertex.bank i (El X)) I.system I.names-set (I.Given.adequate vu (snd supply))
+      start = state (Vertex.bank i (El X)) I.system I.names
+        (I.adequate (forget-enough (El X) (fst supply) ext (snd supply)))
 
     module Update (σ : Nat → Nat) (s : State σ)
-                  (D : At.Bank.L (State.bank s) zero → U) where
+                  (D : Rows.Bank.L (State.bank s) zero → U) where
       open State s
-      open At.Raw.System system using (Θ; α)
-      open At.Raw.Fixed i σ bank system
-      open Construct vu uv adequate
-      module R = Renew i σ bank system ext₀ ext down (λ x → El (D x))
+      open At.Raw.System system using (Θ; A; α)
+      open At.Raw.Fixed i j σ bank system
+      open Construct ext ext adequate
+      module R = Renew i C σ bank system ext (λ x → El (D x))
 
-      -- The names at the current support form a set, so the labels to be
-      -- named next are a sum of fillers over a set.
-      fresh = λ (θ : Θ) → supplies (R.S.Y θ) (sums (names θ zero) (λ a → D (α θ a)))
+      -- Reuse the names at the current support as the base of the next request.
+      fresh : (θ : Θ) → Σ (Supply C (R.S.Y θ)) AtSupply.Enough
+      fresh θ = supplies (A θ zero) (names θ zero) (λ a → D (α θ a))
 
       module With (v : Move) where
         open R.Given names (λ θ → fst (fresh θ)) v
-        open Preserve vu vv adequate (λ θ → snd (fresh θ))
+        open Preserve adequate (λ θ → snd (fresh θ))
 
         assembled : State (λ m → σ (suc m))
         assembled = state b⁺ next names⁺ adequate⁺

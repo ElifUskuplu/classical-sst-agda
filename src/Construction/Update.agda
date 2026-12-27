@@ -6,14 +6,14 @@ module Construction.Update where
 open import HoTT.Paths hiding (lift; cancel)
 open import Agda.Builtin.Nat using (Nat; zero; suc)
 open import Faces.Columns using (Tag; _∘_)
-open import Construction.Move using (module At)
+open import Construction.Move using (module Rows)
 
 private
   variable
-    i : Level
+    i j : Level
 
 -- Keep both composites in the supplied square. No assumption on name paths.
-slot : {A X : Set i} (α : A → X) (E : X → Set i) (D : A → Set i)
+slot : {A : Set j} {X : Set i} (α : A → X) (E : X → Set i) (D : A → Set j)
        (ε : (a : A) → D a → E (α a))
        {a b : A} {x y z : X} (c : a ≡ b)
        (short : α b ≡ x) (via : x ≡ y) (long : α a ≡ z) (C : z ≡ y) →
@@ -54,11 +54,11 @@ module Adjoin {i : Level} (σ : Nat → Nat) (A : Nat → Set i)
   f⁺ : ∀ {d m} → Tag (σ (suc d)) (σ (suc m)) → A⁺ m → A⁺ d
   f⁺ s u = f s (fst u) , λ l → tr D (c s l (fst u)) (snd u (s ∘ l))
 
-module Update (i : Level) (σ : Nat → Nat) (b : At.Bank i σ) where
-  open At i σ
+module Update (i : Level) (σ : Nat → Nat) (b : Rows.Bank i σ) where
+  open Rows i σ
   open Bank b
-  open Raw b
-  module Next = At i (λ m → σ (suc m))
+  open Tables b
+  module Next = Rows i (λ m → σ (suc m))
 
   module Extend (E : L zero → Set i) (C : Table) where
     L⁺ : Nat → Set i
@@ -74,7 +74,7 @@ module Update (i : Level) (σ : Nat → Nat) (b : At.Bank i σ) where
     -- Fix one name parameter and one new supply. Only the rows ending
     -- at the current support are needed to update the comparison.
     module Lift
-      (A : Nat → Set i) (α : ∀ {m} → A m → L m)
+      {j : Level} (A : Nat → Set j) (α : ∀ {m} → A m → L m)
       (f : ∀ {d m} → Tag (σ d) (σ m) → A m → A d)
       (ρ : ∀ {d m} (s : Tag (σ d) (σ m)) (a : A m) → α (f s a) ≡ F s (α a))
       (c : ∀ {d m} (s : Tag (σ d) (σ m)) (l : Tag (σ zero) (σ d)) (a : A m) →
@@ -82,7 +82,7 @@ module Update (i : Level) (σ : Nat → Nat) (b : At.Bank i σ) where
       (square : ∀ {d m} (s : Tag (σ d) (σ m)) (l : Tag (σ zero) (σ d)) (a : A m) →
                 ρ (s ∘ l) a ∙ C (row m d s l , α a) ≡
                 ap α (c s l a) ∙ ρ l (f s a) ∙ ap (F l) (ρ s a))
-      (D : A zero → Set i) (ε : (a : A zero) → D a → E (α a)) where
+      (D : A zero → Set j) (ε : (a : A zero) → D a → E (α a)) where
 
       open Adjoin σ A f c D public
 

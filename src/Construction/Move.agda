@@ -6,7 +6,7 @@ module Construction.Move where
 open import HoTT.Paths hiding (lift; cancel)
 open import Agda.Builtin.Nat using (Nat; zero; suc)
 open import Faces.Columns using (Tag; _∘_)
-open import Construction.Adequacy using (Adequate; AdequateAt)
+open import Construction.Adequacy using (AdequateAt)
 
 private
   variable
@@ -63,7 +63,7 @@ module Common {i j k : Level} (ext : FunExt j i) (extD : FunExt j k)
 -- σ lists the remaining dimensions, starting with the current support.
 -- At edges σ = suc. The update can take σ′ m = σ (suc m) definitionally.
 -- Columns.Tag denotes a face mask, unrelated to the tags of supplied names.
-module At (i : Level) (σ : Nat → Nat) where
+module Rows (i : Level) (σ : Nat → Nat) where
   record Row : Set where
     constructor row
     field
@@ -77,7 +77,7 @@ module At (i : Level) (σ : Nat → Nat) where
       L : Nat → Set i
       F : ∀ {d m} → Tag (σ d) (σ m) → L m → L d
 
-  module Raw (b : Bank) where
+  module Tables (b : Bank) where
     open Bank b
 
     Path : (r : Row) → L (m r) → Set i
@@ -89,15 +89,28 @@ module At (i : Level) (σ : Nat → Nat) where
     Table : Set i
     Table = (z : Input) → Path (fst z) (snd z)
 
+-- Only the system of names depends on j. The table and every certificate
+-- are still made of paths between small labels.
+module At (i j : Level) (σ : Nat → Nat) where
+  open Rows i σ public
+  open Row
+  private
+    n = i ⊔ j
+    p = lsuc n
+
+  module Raw (b : Bank) where
+    open Bank b
+    open Tables b public
+
     module Certified
-      (Θ : Set (lsuc i)) (A : Θ → Nat → Set i) (α : (θ : Θ) {m : Nat} → A θ m → L m)
+      (Θ : Set p) (A : Θ → Nat → Set n) (α : (θ : Θ) {m : Nat} → A θ m → L m)
       (Cert : (r : Row) (θ : Θ) (a : A θ (m r)) → Path r (α θ a) → Set i)
       (unique : (r : Row) (θ : Θ) (a : A θ (m r)) →
                 isContr (Σ (Path r (α θ a)) (Cert r θ a))) where
-      Pl : (m : Nat) → L m → Set (lsuc i)
+      Pl : (m : Nat) → L m → Set p
       Pl m x = Σ Θ λ θ → Σ (A θ m) λ a → α θ a ≡ x
 
-      Move : Set (lsuc i)
+      Move : Set p
       Move = Σ Table λ C → (r : Row) (θ : Θ) (a : A θ (m r)) →
                Cert r θ a (C (r , α θ a))
 
@@ -109,7 +122,7 @@ module At (i : Level) (σ : Nat → Nat) where
               isContr (Σ (Path r x) (Pinned r x p))
       local r .(α θ a) (θ , a , refl) = unique r θ a
 
-      Entry : Input → Set (lsuc i)
+      Entry : Input → Set p
       Entry z = Σ (Path (fst z) (snd z)) λ q →
                 (p : Pl (m (fst z)) (snd z)) → Pinned (fst z) (snd z) p q
 
@@ -123,8 +136,8 @@ module At (i : Level) (σ : Nat → Nat) where
       assemble : ((z : Input) → Entry z) → Move
       assemble h = (λ z → fst (h z)) , λ r θ a → snd (h (r , α θ a)) (θ , a , refl)
 
-      module Construct (ext : FunExt (lsuc i) i) (ext′ : FunExt i (lsuc i))
-                       (adequate : (m : Nat) (x : L m) → Adequate (Pl m x)) where
+      module Construct (ext : FunExt p i) (ext′ : FunExt i p)
+                       (adequate : (m : Nat) (x : L m) → AdequateAt i (Pl m x)) where
         entry-contr : (z : Input) → isContr (Entry z)
         entry-contr (r , x) = Common.common ext ext (adequate (m r) x) (Pinned r x) (local r x)
 
@@ -137,10 +150,10 @@ module At (i : Level) (σ : Nat → Nat) where
 
     -- Composition on every row is part of the state. Truncation and
     -- adequacy are separate hypotheses, needed at different steps.
-    record System : Set (lsuc (lsuc i)) where
+    record System : Set (lsuc p) where
       field
-        Θ : Set (lsuc i)
-        A : Θ → Nat → Set i
+        Θ : Set p
+        A : Θ → Nat → Set n
         α : (θ : Θ) {m : Nat} → A θ m → L m
         f : (θ : Θ) {d m : Nat} → Tag (σ d) (σ m) → A θ m → A θ d
         ρ : (θ : Θ) {d m : Nat} (s : Tag (σ d) (σ m)) (a : A θ m) →

@@ -45,6 +45,3 @@ module Retract {P : Set j} {Q : Set k} (ext : FunExt k i)
 
 alongIso : {P : Set j} {Q : Set k} → FunExt j i → Iso P Q → AdequateAt i Q → AdequateAt i P
 alongIso ext e = Retract.adequate ext (back e) (to e) (left e)
-
-Adequate : Set (lsuc i) → Set (lsuc i)
-Adequate {i} P = AdequateAt i P

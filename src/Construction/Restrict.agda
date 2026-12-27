@@ -9,15 +9,15 @@ open import Agda.Builtin.Nat using (Nat)
 open import HoTT.Equivalence using (Iso; iso)
 open import HoTT.Sets using (IsSet; module Closure)
 open import Faces.Columns using (Tag)
-open import Construction.Move using (module At)
+open import Construction.Move using (module Rows; module At)
 
-module Restrict (i : Level) (σ : Nat → Nat) (b : At.Bank i σ) (n : At.Raw.System i σ b)
+module Restrict (i j : Level) (σ : Nat → Nat) (b : Rows.Bank i σ) (n : At.Raw.System i j σ b)
     (sets : (θ : At.Raw.System.Θ n) (m : Nat) → IsSet (At.Raw.System.A n θ m))
     (G : (θ : At.Raw.System.Θ n) {m : Nat} → At.Raw.System.A n θ m → Set i)
     (prop : (θ : At.Raw.System.Θ n) {m : Nat} (a : At.Raw.System.A n θ m) (u v : G θ a) → u ≡ v)
     (face : (θ : At.Raw.System.Θ n) {d m : Nat} (s : Tag (σ d) (σ m)) (a : At.Raw.System.A n θ m) →
             G θ a → G θ (At.Raw.System.f n θ s a)) where
-  open At i σ
+  open At i j σ
   open Bank b
   open Raw b
   open System n

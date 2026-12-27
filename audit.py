@@ -74,7 +74,7 @@ def inventory(directory, base, expected):
     return modules
 
 
-def check(target, sources, allowed, *, safe=False):
+def check(target, sources, allowed, *, safe=False, exclude=()):
     print(f"Checking {target}{' --safe' if safe else ''} ...", flush=True)
     cmd = ["agda", "--no-libraries", "--ignore-interfaces", "-Werror"]
     if safe:
@@ -100,6 +100,10 @@ def check(target, sources, allowed, *, safe=False):
     sites = loaded.keys() & (ORDINARY.keys() | REFERENCE.keys())
     if sites != allowed:
         raise SystemExit(f"{target}: postulate modules {sorted(sites)}, expected {sorted(allowed)}")
+    unexpected = [name for name in loaded
+                  if any(name == mod or name.startswith(mod + ".") for mod in exclude)]
+    if unexpected:
+        raise SystemExit(f"{target}: unexpected imports: {sorted(unexpected)}")
     print(f"  OK: {len(loaded)} modules; postulate modules: {', '.join(sorted(sites)) or 'none'}")
     return set(loaded)
 
@@ -125,17 +129,25 @@ def main():
     covered |= check(src / "Construction/Fillers.agda", sources, set(), safe=True)
     covered |= check(src / "Examples/LowDimensions.agda", sources, set(), safe=True)
     covered |= check(src / "Foundations.agda", sources, {"HoTT.Extensionality", "HoTT.Pushout"})
-    # Only choice uses set truncation. The construction from the axiom must not load it.
+    # Set truncation enters through choice or the least class of bounded sets.
     axiomatic = ORDINARY.keys() - {"HoTT.Components"}
-    covered |= check(src / "Main.agda", sources, axiomatic)
+    small = ("Bounded", "BoundedCovers", "Absorbing")
+    covered |= check(src / "Main.agda", sources, axiomatic, exclude=small)
     covered |= check(src / "Examples/Laws.agda", sources, axiomatic)
+    covered |= check(src / "Examples/NameLevels.agda", sources, axiomatic, exclude=small)
     covered |= check(src / "Examples/Sets.agda", sources, axiomatic)
-    covered |= check(src / "Examples/Classical.agda", sources, ORDINARY.keys())
+    covered |= check(src / "Examples/Classical.agda", sources, ORDINARY.keys(), exclude=small)
+    covered |= check(src / "Examples/BoundedCovers.agda", sources, axiomatic,
+                     exclude=("Bounded.Least", "Absorbing", "Classical"))
+    covered |= check(src / "Examples/Absorbing.agda", sources, ORDINARY.keys(),
+                     exclude=("Classical",))
     missing = sources[src].keys() - covered
     if args.two_level:
         compared = check(comp / "Comparison.agda", comparison, REFERENCE.keys())
         compared |= check(comp / "AxiomComparison.agda", comparison, axiomatic | REFERENCE.keys())
         compared |= check(comp / "ClassicalComparison.agda", comparison, ORDINARY.keys() | REFERENCE.keys())
+        compared |= check(comp / "AbsorbingComparison.agda", comparison,
+                          ORDINARY.keys() | REFERENCE.keys(), exclude=("Classical",))
         missing |= comparison[comp].keys() - compared
     if missing:
         raise SystemExit(f"Unchecked modules: {sorted(missing)}")

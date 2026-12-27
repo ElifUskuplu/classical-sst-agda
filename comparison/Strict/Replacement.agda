@@ -6,12 +6,13 @@ module Strict.Replacement where
 open import HoTT.Paths hiding (lift; cancel)
 open import Agda.Builtin.Nat using (Nat; zero; suc)
 open import Faces.Columns using (Tag; _∘_)
-open import Construction.Move using (module At)
+open import Construction.Move using (module Rows; module At)
 open import HoTT.Sets using (IsSet; module Closure)
 open import HoTT.Sections using (at-ext; module Sections)
 open import Construction.Update using (over-slots)
 open import Construction.Iteration using (module Iterate)
-open import Construction.Fillers using (Operation; everything)
+open import Construction.Supply using (NameClass; Operation)
+open import Construction.Fillers using (everything)
 
 private
   variable
@@ -29,20 +30,20 @@ over-slots-refl ext E G {x} u h r =
 
 -- Use explicit dimension arguments while applying funext. Changing these
 -- three fields leaves the placement type and the name types unchanged.
-module Equations (i : Level) (σ : Nat → Nat) (bank : At.Bank i σ)
-                 (system : At.Raw.System i σ bank) where
-  open At i σ
-  open Bank bank
+module Equations (i j : Level) (σ : Nat → Nat) (bank : Rows.Bank i σ)
+                 (system : At.Raw.System i j σ bank) where
+  open At i j σ using (module Raw)
+  open Rows.Bank bank
   open Raw.System system
 
-  Comparison : Set (lsuc i)
+  Comparison : Set (lsuc (i ⊔ j))
   Comparison = (θ : Θ) (d m : Nat) (j : Tag (σ d) (σ m)) (a : A θ m) → α θ (f θ j a) ≡ F j (α θ a)
 
-  Composition : Set (lsuc i)
+  Composition : Set (lsuc (i ⊔ j))
   Composition = (θ : Θ) (k d m : Nat) (j : Tag (σ d) (σ m)) (l : Tag (σ k) (σ d))
                 (a : A θ m) → f θ (j ∘ l) a ≡ f θ l (f θ j a)
 
-  Tetrahedron : Composition → Set (lsuc i)
+  Tetrahedron : Composition → Set (lsuc (i ⊔ j))
   Tetrahedron k = (θ : Θ) (n r d m : Nat) (j : Tag (σ d) (σ m))
                   (l : Tag (σ r) (σ d)) (t : Tag (σ n) (σ r)) (a : A θ m) →
                   k θ n r m (j ∘ l) t a ∙ ap (f θ t) (k θ r d m j l a) ≡
@@ -56,15 +57,15 @@ module Equations (i : Level) (σ : Nat → Nat) (bank : At.Bank i σ)
     }
 
   -- A presentation can retain additional fields independent of ρ, c, tet.
-  module Compare (ext : FunExt lzero i) (uu : FunExt i i) (vu : FunExt (lsuc i) i)
+  module Compare (ext : ∀ {a b} → FunExt a b)
                  (names : (θ : Θ) (m : Nat) → IsSet (A θ m))
-                 (Target : Set (lsuc (lsuc i)))
+                 {ℓ : Level} (Target : Set ℓ)
                  (replace : Comparison → (k : Composition) → Tetrahedron k → Target) where
 
     unique-tet : (k : Composition) (u v : Tetrahedron k) → u ≡ v
     unique-tet k u v =
-      funext vu λ θ → funext ext λ n → funext ext λ r → funext ext λ d → funext ext λ m →
-      funext ext λ j → funext ext λ l → funext ext λ t → funext uu λ a →
+      funext ext λ θ → funext ext λ n → funext ext λ r → funext ext λ d → funext ext λ m →
+      funext ext λ j → funext ext λ l → funext ext λ t → funext ext λ a →
       Closure.prop-set (names θ n) (u θ n r d m j l t a) (v θ n r d m j l t a)
 
     change : (r r′ : Comparison) (k k′ : Composition)
@@ -82,17 +83,17 @@ module Equations (i : Level) (σ : Nat → Nat) (bank : At.Bank i σ)
     compare r k v p q =
       change (λ θ d m → ρ θ {d} {m}) r (λ θ n d m → c θ {n} {d} {m}) k
              (λ θ n b d m → tet θ {n} {b} {d} {m}) v
-             (funext vu λ θ → funext ext λ d → funext ext λ m → funext ext λ j →
-              funext uu (p θ d m j))
-             (funext vu λ θ → funext ext λ n → funext ext λ d → funext ext λ m →
-              funext ext λ j → funext ext λ l → funext uu (q θ n d m j l))
+             (funext ext λ θ → funext ext λ d → funext ext λ m → funext ext λ j →
+              funext ext (p θ d m j))
+             (funext ext λ θ → funext ext λ n → funext ext λ d → funext ext λ m →
+              funext ext λ j → funext ext λ l → funext ext (q θ n d m j l))
 
-module Replace (i : Level) (σ : Nat → Nat) (s : Iterate.State i σ)
-               (ext : FunExt lzero i) (uu : FunExt i i) (vu : FunExt (lsuc i) i) where
-  open Iterate i
+module Replace (i : Level) {j ℓ : Level} (𝒩 : NameClass i j ℓ) (ext : ∀ {a b} → FunExt a b)
+               (σ : Nat → Nat) (s : Iterate.State i 𝒩 σ) where
+  open Iterate i 𝒩
   open State s
   open At.Raw.System system
-  open Equations i σ bank system public
+  open Equations i j σ bank system public
 
   replace : Comparison → (k : Composition) → Tetrahedron k → State σ
   replace r k t .Iterate.State.bank = bank
@@ -100,35 +101,38 @@ module Replace (i : Level) (σ : Nat → Nat) (s : Iterate.State i σ)
   replace r k t .Iterate.State.names = names
   replace r k t .Iterate.State.adequate = adequate
 
-  module C = Compare ext uu vu names (State σ) replace
+  -- Use sethood only for the path fields, leaving membership evidence intact.
+  private
+    sets : (θ : Θ) (m : Nat) → IsSet (A θ m)
+    sets θ m = NameClass.is-set 𝒩 (names θ m)
+
+  module C = Compare ext sets (State σ) replace
 
   -- Supply any named composition. Only the comparison in the raw bank
   -- needs a pointwise proof.
-  agrees : Comparison → Set (lsuc i)
+  agrees : Comparison → Set (lsuc (i ⊔ j))
   agrees r = (θ : Θ) (d m : Nat) (j : Tag (σ d) (σ m)) (a : A θ m) → ρ θ j a ≡ r θ d m j a
 
   compare : (r : Comparison) (k : Composition) (t : Tetrahedron k) →
             agrees r → s ≡ replace r k t
-  compare r k t p = C.compare r k t p (λ θ n d m j l a → names θ n (c θ j l a) (k θ n d m j l a))
+  compare r k t p = C.compare r k t p (λ θ n d m j l a → sets θ n (c θ j l a) (k θ n d m j l a))
 
-module Using (i : Level) (ext₀ : FunExt lzero lzero) (ext : FunExt lzero i)
-             (down : FunExt i lzero) (uu : FunExt i i) (vu : FunExt (lsuc i) i)
-             (uv : FunExt i (lsuc i)) (vv : FunExt (lsuc i) (lsuc i))
-             (supplies : Operation (everything i)) where
-  open Iterate i
-  open Given ext₀ ext down vu uv vv (everything i) supplies
+module Using (i : Level) {j ℓ : Level} (𝒩 : NameClass i j ℓ) (ext : ∀ {a b} → FunExt a b)
+             (supplies : Operation 𝒩 (everything i)) where
+  open Iterate i 𝒩
+  open Given ext (everything i) supplies
 
-  module AtStep (σ : Nat → Nat) (s : State σ) (E : At.Bank.L (State.bank s) zero → Set i) where
+  module AtStep (σ : Nat → Nat) (s : State σ) (E : Rows.Bank.L (State.bank s) zero → Set i) where
     open State s
-    open At.Raw.Fixed i σ bank system
-    open Construct vu uv adequate
+    open At.Raw.Fixed i j σ bank system
+    open Construct ext ext adequate
     open Update σ s E
 
     change-move : (v : Move) → advance ≡ With.assembled v
     change-move v = ap With.assembled {x = fst move-contr} {y = v} (snd move-contr v)
 
     module To (v : Move) where
-      open Replace i (λ m → σ (suc m)) (With.assembled v) ext uu vu public
+      open Replace i 𝒩 ext (λ m → σ (suc m)) (With.assembled v) public
 
       module Result (r : Comparison) (k : Composition) (t : Tetrahedron k) (p : agrees r) where
         compare-advance : advance ≡ replace r k t

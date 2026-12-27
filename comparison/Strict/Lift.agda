@@ -3,12 +3,12 @@
 -- Compare lifted label paths with the converted strict equations.
 module Strict.Lift where
 
-open import Agda.Primitive using (Level; lzero; lsuc; SSet)
+open import Agda.Primitive using (Level; lzero; lsuc; _⊔_; SSet)
 open import Agda.Builtin.Nat using (Nat; zero; suc)
 open import HoTT.Paths using (_,_; fst; snd; _≡_; refl; ap; _∙_; FunExt; tr)
 open import Faces.Columns using (Tag; _∘_)
-open import Construction.Adequacy using (Adequate)
-open import Construction.Move using (module At)
+open import Construction.Adequacy using (AdequateAt)
+open import Construction.Move using (module Rows; module At)
 open import Construction.Update using (slot; over-slots; module Update)
 open import Strict.Replacement using (over-slots-refl)
 open import Strict.Update using (Strict; module Extend)
@@ -19,14 +19,14 @@ open import 2LTT_C.Types.Id_Type using (=ᵉ-to-Id)
 
 private
   variable
-    i : Level
+    i j : Level
 
 -- The via side of the inner square is ap on a converted exo-path.
 via-ap : {X Y : Set i} (g : X → Y) {x y : X} (p : c x =ᵉ c y) →
          c (ap g (=ᵉ-to-Id p)) =ᵉ c (=ᵉ-to-Id (exo-ap (λ z → c (g (ic z))) p))
 via-ap g reflᵉ = reflᵉ
 
-square : {A Y : Set i} (α : A → Y) {a b : A} {x y z : Y}
+square : {A : Set j} {Y : Set i} (α : A → Y) {a b : A} {x y z : Y}
          (k : c a =ᵉ c b) (short : c (α b) =ᵉ c x)
          (via : x ≡ y) (v : c x =ᵉ c y) (w : c via =ᵉ c (=ᵉ-to-Id v))
          (long : c (α a) =ᵉ c z) (raw : c z =ᵉ c y) →
@@ -49,7 +49,7 @@ record Converted {i : Level} {X : Set i} {x y : X} (p : x ≡ y) : SSet i where
     agrees : p ≡ =ᵉ-to-Id path
 open Converted
 
-cell : {A Y : Set i} (α : A → Y) (E : Y → Set i) (D : A → Set i)
+cell : {A : Set j} {Y : Set i} (α : A → Y) (E : Y → Set i) (D : A → Set j)
        (ε : (a : A) → D a → E (α a)) {a b : A} {x y z : Y}
        (k : c a =ᵉ c b) (short : c (α b) =ᵉ c x)
        (via : x ≡ y) (v : c x =ᵉ c y) (w : c via =ᵉ c (=ᵉ-to-Id v))
@@ -87,15 +87,16 @@ assemble : {X Y : Set i} {I : Set} (ext : FunExt lzero i)
 assemble ext E G reflᵉ u v h k = fixed ext E G _ u v (tuple (λ j → path (k j))) h k
 
 -- A family of banks keeps the name parameters independent of the raw rows.
-module Lift (i : Level) (σ : Nat → Nat) (b : At.Bank i σ) (raw : Strict σ b)
-            (Θ : Set (lsuc i)) (names : Θ → At.Bank i σ)
+module Lift (i j : Level) (σ : Nat → Nat) (b : Rows.Bank i σ) (raw : Strict σ b)
+            (Θ : Set (lsuc (i ⊔ j))) (names : Θ → Rows.Bank (i ⊔ j) σ)
             (named : (θ : Θ) → Strict σ (names θ))
-            (α : (θ : Θ) {m : Nat} → At.Bank.L (names θ) m → At.Bank.L b m)
-            (comm : (θ : Θ) {d m : Nat} (s : Tag (σ d) (σ m)) (a : At.Bank.L (names θ) m) →
-                    c (α θ (At.Bank.F (names θ) {d} {m} s a)) =ᵉ
-                    c (At.Bank.F b {d} {m} s (α θ a)))
-            (E : At.Bank.L b zero → Set i) where
-  open At i σ using (row; module Bank; module Raw)
+            (α : (θ : Θ) {m : Nat} → Rows.Bank.L (names θ) m → Rows.Bank.L b m)
+            (comm : (θ : Θ) {d m : Nat} (s : Tag (σ d) (σ m)) (a : Rows.Bank.L (names θ) m) →
+                    c (α θ (Rows.Bank.F (names θ) {d} {m} s a)) =ᵉ
+                    c (Rows.Bank.F b {d} {m} s (α θ a)))
+            (E : Rows.Bank.L b zero → Set i) where
+  open Rows i σ using (row; module Bank)
+  open At i j σ using (module Raw)
   open Bank b
   open Raw b using (System; module Fixed)
   open Extend i σ b raw E using (table; next)
@@ -105,7 +106,7 @@ module Lift (i : Level) (σ : Nat → Nat) (b : At.Bank i σ) (raw : Strict σ b
   raw⁺ = next
 
   module N (θ : Θ) where
-    open Bank (names θ) public renaming (L to A; F to f)
+    open Rows.Bank (names θ) public renaming (L to A; F to f)
 
     ρ : ∀ {d m} (s : Tag (σ d) (σ m)) (a : A m) → α θ (f s a) ≡ F s (α θ a)
     ρ s a = =ᵉ-to-Id (comm θ s a)
@@ -123,13 +124,13 @@ module Lift (i : Level) (σ : Nat → Nat) (b : At.Bank i σ) (raw : Strict σ b
         (comm θ (s ∘ l) a) (raw m d zero s l (α θ a))
 
   -- The unrestricted tuple update needs no truncation of the name types.
-  module For (θ : Θ) (D : N.A θ zero → Set i)
+  module For (θ : Θ) (D : N.A θ zero → Set (i ⊔ j))
              (ε : (a : N.A θ zero) → D a → E (α θ a)) where
     open N θ
     open Update.Extend.Lift i σ b E table A (α θ) f ρ comp face D ε
-    open Extend i σ (names θ) (named θ) D renaming (next to nextA; table to tableA)
+    open Extend (i ⊔ j) σ (names θ) (named θ) D renaming (next to nextA; table to tableA)
 
-    names⁺ : At.Bank i (λ m → σ (suc m))
+    names⁺ : Rows.Bank (i ⊔ j) (λ m → σ (suc m))
     names⁺ = record { L = A⁺ ; F = f⁺ }
 
     named⁺ : Strict (λ m → σ (suc m)) names⁺
@@ -165,7 +166,7 @@ module Lift (i : Level) (σ : Nat → Nat) (b : At.Bank i σ) (raw : Strict σ b
     move = table , λ { (row m d s l) θ a → N.face θ s l a }
 
     -- Project the table and the square exactly as Construction.Step.Advance does.
-    module Actual (θ : Θ) (D : N.A θ zero → Set i)
+    module Actual (θ : Θ) (D : N.A θ zero → Set (i ⊔ j))
                   (ε : (a : N.A θ zero) → D a → E (α θ a)) where
       open N θ
       open Update.Extend.Lift i σ b E (fst move) A (α θ) f ρ comp (Fixed.square n move θ) D ε
@@ -175,8 +176,8 @@ module Lift (i : Level) (σ : Nat → Nat) (b : At.Bank i σ) (raw : Strict σ b
       ρ⁺-agrees ext s u = agrees (For.compare θ D ε ext s u)
 
     -- This is a path of entire moves, with no claim of exo-equality.
-    module Centre (vu : FunExt (lsuc i) i) (uv : FunExt i (lsuc i))
-                  (adequate : (m : Nat) (x : L m) → Adequate (Fixed.Pl n m x)) where
+    module Centre (vu : FunExt (lsuc (i ⊔ j)) i) (uv : FunExt i (lsuc (i ⊔ j)))
+                  (adequate : (m : Nat) (x : L m) → AdequateAt i (Fixed.Pl n m x)) where
       open Fixed.Construct n vu uv adequate using (move-contr)
 
       centre-path : fst move-contr ≡ move

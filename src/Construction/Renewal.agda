@@ -6,14 +6,13 @@ module Construction.Renewal where
 
 open import HoTT.Paths hiding (lift; cancel)
 open import Agda.Builtin.Nat using (Nat; zero; suc)
-open import HoTT.Sets using (IsSet)
 open import HoTT.Equivalence using (Iso; iso; to; alongΣ; alongΣ-prop; Fibre) renaming (_then_ to thenIso)
 open import Faces.Columns using (Tag; _∘_)
 open import Faces.Enumeration using (finite)
 open import Faces.Subselection using (module Stable; move)
-open import Construction.Move using (module At)
-open import Construction.Supply using (Supply; module AtSupply; Injective)
-open import Construction.Adequacy using (Adequate; alongIso; sum)
+open import Construction.Move using (module Rows; module At)
+open import Construction.Supply using (NameClass; Supply; module AtSupply)
+open import Construction.Adequacy using (AdequateAt; alongIso) renaming (sum to adequate-sum)
 open import Construction.Step using (module Step)
 open import Construction.Restrict using (module Restrict)
 
@@ -23,25 +22,26 @@ name : {i : Level} {A N : Set i} (g : N → A) {x y : A} (p : x ≡ y) (z : Fibr
 name g refl z = refl
 
 -- Reuse the actual update with D the fibre of the first projection.
-module Renew (i : Level) (σ : Nat → Nat) (b : At.Bank i σ)
-             (n : At.Raw.System i σ b) (ext₀ : FunExt lzero lzero)
-             (ext : FunExt lzero i) (down : FunExt i lzero)
-             (E : At.Bank.L b zero → Set i) where
-  open At i σ
+module Renew (i : Level) {j k : Level} (C : NameClass i j k) (σ : Nat → Nat) (b : Rows.Bank i σ)
+             (n : At.Raw.System i j σ b) (ext : ∀ {a b} → FunExt a b)
+             (E : Rows.Bank.L b zero → Set i) where
+  open NameClass C
+  open At i j σ
   open Bank b
   open Raw b
   open System n
   open Fixed n
-  module S = Step i σ b n ext E
+  module S = Step i j σ b n ext E
   open S using (Y; module Next)
 
-  module Given (names : (θ : Θ) (m : Nat) → IsSet (A θ m))
-               (fresh : (θ : Θ) → Supply (Y θ)) (v : Move) where
+  module Given (names : (θ : Θ) (m : Nat) → Member (A θ m))
+               (fresh : (θ : Θ) → Supply C (Y θ)) (v : Move) where
     module New (θ : Θ) = Supply (fresh θ)
     module NewSupply (θ : Θ) = AtSupply (fresh θ)
-    module Q = S.Supply New.Θ New.N New.h names New.sets
+    module Q = S.Supply New.Θ New.N New.h
+      (λ θ m → is-set (names θ m)) (λ θ w → is-set (New.member θ w))
     open Q.Advance v public using (b⁺; L⁺; module Placement; module For) renaming (system⁺ to all)
-    module G (p : Σ Θ New.Θ) = Stable {K = New.K (fst p) (snd p)} ext₀ ext down
+    module G (p : Σ Θ New.Θ) = Stable {K = New.K (fst p) (snd p)} ext ext ext
 
     tag : (p : Σ Θ New.Θ) {m : Nat} → Next.Raw.System.A all p m →
           Tag (σ zero) (σ (suc m)) → New.K (fst p) (snd p)
@@ -54,17 +54,25 @@ module Renew (i : Level) (σ : Nat → Nat) (b : At.Bank i σ)
     moved (θ , w) s u t = ap (New.τ θ w)
       (name (Q.AtChoice.g θ w) (c θ s t (fst u)) (snd u (s ∘ t)))
 
-    module Kept = Restrict i (λ m → σ (suc m)) b⁺ all (λ p → For.names⁺ (fst p) (snd p))
+    module Kept = Restrict i j (λ m → σ (suc m)) b⁺ all (λ p → For.names⁺ (fst p) (snd p))
       (λ p u → G.Good p (tag p u)) (λ p u → G.good-prop p (tag p u))
       (λ p s u → G.select p s (tag p u) (moved p s u))
-    open Kept public using () renaming (system to next; good-sets to names⁺)
+    open Kept public using () renaming (system to next)
     open Next.Raw.Fixed b⁺ next renaming (Pl to Pl⁺) using ()
+
+    -- For each old name, take a finite product of fibres over its faces.
+    -- The final restriction only tests the small tags.
+    names⁺ : (q : Σ Θ New.Θ) (m : Nat) → Member (Next.Raw.System.A next q m)
+    names⁺ (θ , w) m = part _
+      (sum (names θ (suc m)) (λ a → list (finite ext (σ zero) (σ (suc m)))
+        (λ t → sum (New.member θ w) (λ z → path (names θ zero) _ _))))
+      (λ u → G.good-prop (θ , w) (tag (θ , w) u))
 
     module RowAt (m : Nat) (x : L (suc m)) (y : Placement.Values m x) where
       open Placement m
 
       -- The fresh list to be named, over an old placement.
-      Fresh : Old x → Set (lsuc i)
+      Fresh : Old x → Set (lsuc (i ⊔ j))
       Fresh (θ , a , refl) = NewSupply.Placed θ T (λ t → f θ t a , tr E (inv (ρ θ t a)) (y t))
 
       Different : Σ (Old x) (Choices x y) → Set i
@@ -106,11 +114,10 @@ module Renew (i : Level) (σ : Nat → Nat) (b : At.Bank i σ)
       placement⁺ = thenIso (Kept.kept m (x , y)) (thenIso
         (alongΣ-prop (placement x y) (λ u → G.good-prop (fst u) (tag (fst u) (fst (snd u)))) different-prop forth back) regroup)
 
-    module Preserve (vu : FunExt (lsuc i) i) (vv : FunExt (lsuc i) (lsuc i))
-                    (old : (m : Nat) (x : L m) → Adequate (Pl m x))
+    module Preserve (old : (m : Nat) (x : L m) → AdequateAt i (Pl m x))
                     (enough : (θ : Θ) → NewSupply.Enough θ) where
       opaque
-        adequate⁺ : (m : Nat) (u : L⁺ m) → Adequate (Pl⁺ m u)
-        adequate⁺ m (x , y) = alongIso vu (RowAt.placement⁺ m x y)
-          (sum vu vv (old (suc m) x)
-            (λ { (θ , a , refl) → enough θ _ (finite ext₀ (σ zero) (σ (suc m))) _ }))
+        adequate⁺ : (m : Nat) (u : L⁺ m) → AdequateAt i (Pl⁺ m u)
+        adequate⁺ m (x , y) = alongIso ext (RowAt.placement⁺ m x y)
+          (adequate-sum ext ext (old (suc m) x)
+            (λ { (θ , a , refl) → enough θ _ (finite ext (σ zero) (σ (suc m))) _ }))

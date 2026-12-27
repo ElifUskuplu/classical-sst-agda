@@ -3,14 +3,15 @@
 -- Align the size of each bank row with the size of a reference simplex.
 module Faces.Shifted where
 
-open import Agda.Primitive using (Level; lzero; lsuc; SSet)
+open import Agda.Primitive using (Level; lzero; SSet)
 open import Agda.Builtin.Nat using (Nat; zero; suc)
 open import HoTT.Paths using (_,_; fst; snd; refl; FunExt; tr; inv)
 open import HoTT.Equivalence using (Iso; iso; alongΣ; _then_)
 open import Faces.Columns using (Tag; _∘_)
-open import Construction.Move using (module At)
+import Construction.Move as Move
 open import Construction.Update using (module Update)
-open import Construction.Fillers using (Operation; everything)
+open import Construction.Supply using (NameClass; Operation)
+open import Construction.Fillers using (everything)
 open import Construction.Iteration using (module Iterate)
 open import Strict.Update using (Strict; module Extend)
 open import Strict.Iteration using (module Outer)
@@ -59,8 +60,8 @@ module Sizing {i : Level} {Y : Set i} (E : Y → Set i) where
 module Compare {i : Level} (n : ℕᵉ) (X : SSTᵉ i n) where
   module M (v : ℕᵉ) = Conversion (Map-is-fibrant i n X (succᵉ v))
 
-  record Rows (σ : Nat → Nat) (bank : At.Bank i σ) : SSet i where
-    open At.Bank bank
+  record Rows (σ : Nat → Nat) (bank : Move.Rows.Bank i σ) : SSet i where
+    open Move.Rows.Bank bank
     field
       row : (m v : ℕᵉ) → c (σ (height m)) =ᵉ c (height v) →
             Iso (L (height m)) (M.Match v)
@@ -72,10 +73,10 @@ module Compare {i : Level} (n : ℕᵉ) (X : SSTᵉ i n) where
                restrict i n X (M.unpack v (c (Iso.to (row m v q) x))) f
 
 module Step {i : Level} (ext₀ : FunExt lzero lzero) (ext : FunExt lzero i)
-            (n : ℕᵉ) (X : SSTᵉ i n) (σ : Nat → Nat) (bank : At.Bank i σ)
-            (raw : Strict σ bank) (E : At.Bank.L bank zero → Set i)
+            (n : ℕᵉ) (X : SSTᵉ i n) (σ : Nat → Nat) (bank : Move.Rows.Bank i σ)
+            (raw : Strict σ bank) (E : Move.Rows.Bank.L bank zero → Set i)
             (p : c (σ zero) =ᵉ c (height n)) (old : Compare.Rows n X σ bank) where
-  open At.Bank bank
+  open Move.Rows.Bank bank
   open Compare.Rows old
   open Extend i σ bank raw E using (table)
   open Update.Extend i σ bank E table using (L⁺; F⁺; b⁺)
@@ -128,12 +129,10 @@ module Step {i : Level} (ext₀ : FunExt lzero lzero) (ext : FunExt lzero i)
   next .Compare.Rows.row = AtRow.whole⁺
   next .Compare.Rows.square = Along.shifted-square
 
-module Iterated (i : Level) (ext₀ : FunExt lzero lzero) (ext : FunExt lzero i)
-                (down : FunExt i lzero) (uu : FunExt i i) (vu : FunExt (lsuc i) i)
-                (uv : FunExt i (lsuc i)) (vv : FunExt (lsuc i) (lsuc i))
-                (supplies : Operation (everything i)) where
-  open Outer i ext₀ ext down uu vu uv vv supplies
-  open Iterate i using (Stage)
+module Iterated (i : Level) {j ℓ : Level} (𝒩 : NameClass i j ℓ) (ext : ∀ {a b} → FunExt a b)
+                (supplies : Operation 𝒩 (everything i)) where
+  open Outer i 𝒩 ext supplies
+  open Iterate i 𝒩 using (Stage)
 
   sizes : ℕᵉ → Nat → Nat
   sizes k = Stage.σ (Run.run (height k))
@@ -156,7 +155,7 @@ module Iterated (i : Level) (ext₀ : FunExt lzero lzero) (ext : FunExt lzero i)
                  (old : Compare.Rows (succᵉ k) X (sizes k)
                           (Presentation.b (Compared.aux (iterate k x)))) where
     open Compared (iterate k x)
-    module S = Step ext₀ ext (succᵉ k) X (sizes k) (Presentation.b aux) (Presentation.raw aux)
+    module S = Step ext ext (succᵉ k) X (sizes k) (Presentation.b aux) (Presentation.raw aux)
       (tr Family (inv agrees) E) (boundary k) old
 
     -- The bank in this target is the one produced by the actual outer iteration.

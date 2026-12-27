@@ -3,11 +3,12 @@
 -- The reference starts empty; the inner tower starts with vertices.
 module Target where
 
-open import Agda.Primitive using (Level; lzero; lsuc; SSet)
+open import Agda.Primitive using (Level; lsuc; SSet)
 open import Agda.Builtin.Nat using (Nat; zero; suc)
 open import HoTT.Paths using (FunExt; _,_; _≡_; ap)
 open import HoTT.Equivalence using (Iso)
-open import Construction.Fillers using (Operation; everything)
+open import Construction.Supply using (NameClass; Operation)
+open import Construction.Fillers using (everything)
 open import Construction using (module Tower)
 open import 2LTT_C.Primitive using (c)
 open import 2LTT_C.Exotypes.Naturals using (ℕᵉ; zeroᵉ; succᵉ)
@@ -20,11 +21,9 @@ height : ℕᵉ → Nat
 height zeroᵉ = zero
 height (succᵉ n) = suc (height n)
 
-module Target (i : Level) (ext₀ : FunExt lzero lzero) (ext : FunExt lzero i)
-              (down : FunExt i lzero) (vu : FunExt (lsuc i) i)
-              (uv : FunExt i (lsuc i)) (vv : FunExt (lsuc i) (lsuc i))
-              (supplies : Operation (everything i)) where
-  open Tower i ext₀ ext down vu uv vv (everything i) supplies using (F; M; drop)
+module Target (i : Level) {j ℓ : Level} (𝒩 : NameClass i j ℓ) (ext : ∀ {a b} → FunExt a b)
+              (supplies : Operation 𝒩 (everything i)) where
+  open Tower i 𝒩 ext (everything i) supplies using (F; M; drop)
 
   -- SSTᵉ starts at the empty diagram. F starts at vertices.
   B : (n : ℕᵉ) → SST i (succᵉ n) → Set i

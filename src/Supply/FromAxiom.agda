@@ -13,24 +13,33 @@ open import Supply.Marks
 open import Supply.Adequacy using (adequate; acyclic-iso; acyclic-sum; acyclic-retract)
 open import Supply.RepeatedCovers using (Cover)
 open import Supply.RepeatedNames using (module Repeated)
-open import Construction.Supply using (Supply; module AtSupply)
+open import Construction.Supply using (NameClass; small; Supply; module AtSupply)
 open import HoTT.Acyclic using (Acyclic; acyclic-contr)
-open import HoTT.Reindex using (module Base)
-
-private
-  finite-product : ∀ {l} n (A : Fin n → Set l) → (∀ j → Acyclic (A j)) → Acyclic (∀ j → A j)
-  finite-product zero A a = acyclic-contr ((λ ()) , λ f → fe λ ())
-  finite-product (suc n) A a = acyclic-iso
-    (iso (λ { (x , f) → λ { first → x ; (next j) → f j } }) (λ f → f first , λ j → f (next j))
-         (λ _ → refl) (λ f → fe λ { first → refl ; (next j) → refl }))
-    (acyclic-sum (a first) (λ _ → finite-product n (λ j → A (next j)) (λ j → a (next j))))
+open import HoTT.Products using (module Product)
 
 product : ∀ {l} {J : Set} → Finite J → (A : J → Set l) → (∀ j → Acyclic (A j)) → Acyclic (∀ j → A j)
-product (n , e) A a = acyclic-iso (reverse (Base.sections e A ext ext))
-  (finite-product n (λ j → A (to e j)) (λ j → a (to e j)))
+product = Product.product Acyclic acyclic-iso acyclic-contr (λ a b → acyclic-sum a (λ _ → b))
 
-module Lists {i : Level} {Y : Set i} (o : AcyclicSetCover Y) where
-  open AcyclicSetCover o
+-- A cover of one type. Only the names need to belong to the class.
+record SingleCover {i j k : Level} (C : NameClass i j k) (Y : Set (i ⊔ j)) :
+                   Set (lsuc (lsuc (i ⊔ j)) ⊔ k) where
+  field
+    F : Set (lsuc (i ⊔ j))
+    inhabited : ∥ F ∥
+    connected : (f g : F) → ∥ f ≡ g ∥
+    N : F → Set (i ⊔ j)
+    member : (f : F) → NameClass.Member C (N f)
+    h : (f : F) → N f → Y
+    acyclic : (y : Y) → Acyclic (Σ F λ f → Fibre (h f) y)
+
+-- The tags form a small set, even when the names live one level higher.
+TagSums : ∀ {i j k} → NameClass i j k → Set (lsuc (i ⊔ j) ⊔ k)
+TagSums {i} {j} C = {T : Set i} (P : T → Set (i ⊔ j)) → IsSet T →
+                    ((t : T) → NameClass.Member C (P t)) → NameClass.Member C (Σ T P)
+
+module Lists {i j k : Level} {C : NameClass i j k} {Y : Set (i ⊔ j)}
+             (o : SingleCover C Y) (sums : TagSums C) where
+  open SingleCover o
 
   -- Each point of the connected type F covers F by one name.
   point : F → Cover i F
@@ -43,20 +52,20 @@ module Lists {i : Level} {Y : Set i} (o : AcyclicSetCover Y) where
   open Labels i F using (carrier; label)
   open Marking i F using (Mark)
 
-  supply : Supply Y
+  supply : Supply C Y
   supply = record
     { Θ = K.parameter
     ; N = λ θ → Σ (carrier (K.names θ)) λ k → N (label (K.names θ) k)
-    ; sets = λ θ → Closure.setΣ _ (snd (K.names θ)) (λ k → sets (label (K.names θ) k))
+    ; member = λ θ → sums _ (snd (K.names θ)) (λ k → member (label (K.names θ) k))
     ; h = λ θ n → h (label (K.names θ) (fst n)) (snd n)
     ; K = λ θ → carrier (K.names θ)
     ; τ = λ θ → fst }
 
   module _ {J : Set} (e : Finite J) (y : J → Y) where
-    Single : Set (lsuc i)
+    Single : Set (lsuc (i ⊔ j))
     Single = (t : J) → Σ F λ f → Fibre (h f) (y t)
 
-    Split : Set (lsuc i)
+    Split : Set (lsuc (i ⊔ j))
     Split = Σ Single λ u → Σ K.parameter λ θ → Mark (λ t → fst (u t)) (K.names θ)
 
     split : AtSupply.Placed supply J y → Split
@@ -74,5 +83,12 @@ module Lists {i : Level} {Y : Set i} (o : AcyclicSetCover Y) where
       (acyclic-sum (product e _ (λ t → acyclic (y t)))
         (λ u → K.Placements.acyclic e (λ t → fst (u t))))
 
-named : ∀ {i} {Y : Set i} → AcyclicSetCover Y → Σ (Supply Y) AtSupply.Enough
-named o = Lists.supply o , λ J e y → adequate (Lists.placements o e y)
+  result : Σ (Supply C Y) AtSupply.Enough
+  result = supply , λ J e y → adequate (placements e y)
+
+named : ∀ {i} {Y : Set i} → AcyclicSetCover Y → Σ (Supply (small i ext) Y) AtSupply.Enough
+named o = Lists.result
+  (record { F = F ; inhabited = inhabited ; connected = connected
+          ; N = N ; member = sets ; h = h ; acyclic = acyclic })
+  Closure.setΣ
+  where open AcyclicSetCover o

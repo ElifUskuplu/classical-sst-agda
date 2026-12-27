@@ -7,7 +7,7 @@ open import HoTT.Paths hiding (lift; cancel)
 open import HoTT.Sections using (at-ext; module Sections)
 open import HoTT.Equivalence using (Iso; iso; Fibre)
 
-module Detect {i : Level} {X : Set i} (P : X → Set i) where
+module Detect {i j : Level} {X : Set i} (P : X → Set j) where
   pack : {x y : X} {u : P x} {v : P y} (p : x ≡ y) →
          tr P p u ≡ v → _≡_ {A = Σ X P} (x , u) (y , v)
   pack refl r = ap (λ z → _ , z) r
@@ -18,22 +18,22 @@ module Detect {i : Level} {X : Set i} (P : X → Set i) where
   section : {u v : Σ X P} (e : u ≡ v) → pack (ap fst e) (unpack e) ≡ e
   section refl = refl
 
-private variable i : Level
+private variable i j : Level
 
 -- Split an equality in a product, retaining the slot witnesses.
-slots : {I : Set} {D E : I → Set i} → FunExt lzero i →
+slots : {I : Set} {D : I → Set i} {E : I → Set j} → FunExt lzero j → FunExt lzero (i ⊔ j) →
         (f : (t : I) → D t → E t) (y : (t : I) → E t) →
         Iso (Σ ((t : I) → D t) λ z → (λ t → f t (z t)) ≡ y)
             ((t : I) → Fibre (f t) (y t))
-slots ext f y =
+slots ext ext′ f y =
   iso (λ u t → fst u t , happly (snd u) t)
       (λ z → (λ t → fst (z t)) , funext ext (λ t → snd (z t)))
       (λ u → ap (λ p → fst u , p)
                 (Sections.reflect ext _ (snd u) (at-ext ext (happly (snd u)))))
-      (λ z → funext ext λ t →
+      (λ z → funext ext′ λ t →
         ap (λ p → fst (z t) , p) (at-ext ext (λ r → snd (z r)) t))
 
-module Total {i : Level} {A B : Set i} (P : A → Set i) (h : B → Σ A P) where
+module Total {i j k : Level} {A : Set i} {B : Set j} (P : A → Set k) (h : B → Σ A P) where
   open Detect P
 
   private
